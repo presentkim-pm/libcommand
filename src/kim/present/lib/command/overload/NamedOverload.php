@@ -29,23 +29,31 @@ use kim\present\lib\command\parameter\additions\ConstParameter;
 use kim\present\lib\command\parameter\Parameter;
 use kim\present\lib\command\traits\LabelHolderTrait;
 use kim\present\lib\command\traits\NameHolderTrait;
-use kim\present\lib\stringutils\StringUtils as Str;
 use pocketmine\command\CommandSender;
+use pocketmine\network\mcpe\protocol\types\command\CommandOverload;
+use function array_shift;
+use function strcasecmp;
 
+/**
+ * An overload that starts with a word (a subcommand): `/command <name> <parameters...>`.
+ *
+ * The name and the aliases come from the `children` of the command configuration, the label (the key there) is what
+ * the messages and the permission are made from: `commands.<command>.<label>.*` and `<command permission>.<label>`.
+ */
 class NamedOverload extends Overload{
     use LabelHolderTrait, NameHolderTrait;
 
     /** @var string[] */
-    private $aliases = [];
+    private array $aliases = [];
 
     public function __construct(BaseCommand $baseCommand, string $name){
-        $this->baseCommand = $baseCommand;
+        parent::__construct($baseCommand);
         $this->setLabel($name);
         $this->setName($name);
     }
 
     public function getMessageId(string $str) : string{
-        return "commands.{$this->baseCommand->getLabel()}.{$this->getLabel()}.$str";
+        return "commands.{$this->baseCommand->getCommandLabel()}.{$this->getLabel()}.$str";
     }
 
     /** @return string[] */
@@ -54,30 +62,20 @@ class NamedOverload extends Overload{
     }
 
     /** @param string[] $aliases */
-    public function setAliases(array $aliases) : Overload{
+    public function setAliases(array $aliases) : static{
         $this->aliases = $aliases;
         return $this;
     }
 
     public function getPermission() : string{
-        return $this->baseCommand->getPermission() . "." . $this->name;
+        return $this->baseCommand->getPermission() . "." . $this->getLabel();
     }
 
-    /** @return Parameter[] */
-    public function getParameters(?CommandSender $sender = null) : array{
-        return array_merge([
-            $this->getNameParameter(false, $this->getTranslatedName($sender))->prepare($this, $sender)
-        ], parent::getParameters($sender));
-    }
-
-    public function addParamater(Parameter $parameter) : Overload{
-        parent::addParamater($parameter);
-        $configData = $this->getBaseCommand()->getConfigData()->getChildren($this->getLabel());
-        if($configData !== null){
-            $childData = $configData->getChildren($parameter->getLabel());
-            if($childData !== null){
-                $parameter->setName($childData->getName());
-            }
+    public function addParameter(Parameter $parameter) : static{
+        parent::addParameter($parameter);
+        $childData = $this->getBaseCommand()->getConfigData()->getChild($this->getLabel())?->getChild($parameter->getLabel());
+        if($childData !== null){
+            $parameter->setName($childData->getName());
         }
         return $this;
     }
@@ -87,43 +85,42 @@ class NamedOverload extends Overload{
     }
 
     public function getTranslatedName(?CommandSender $sender = null) : string{
-        $messageId = $this->getMessageId("name");
-        $name = $this->getBaseCommand()->getMessage($sender, $messageId);
-        return $messageId === $name ? $this->getName() : $name;
+        return $this->getBaseCommand()->findMessage($this->getMessageId("name"), [], $sender) ?? $this->getName();
     }
 
-    public function getNameParameter(?bool $exact = false, ?string $name = null) : ConstParameter{
-        return (new ConstParameter($name ?? $this->name))->setOverload($this)->setExact($exact);
+    /** The parameter of the word of this overload, which is shown to the client (with the aliases) */
+    public function getNameParameter(?CommandSender $sender = null) : ConstParameter{
+        return (new ConstParameter($this->getTranslatedName($sender), $this->aliases))->setOverload($this);
     }
 
-    public function testName(CommandSender $sender, ?string $name) : bool{
-        if($name === null)
+    public function testName(?string $name) : bool{
+        if($name === null){
             return false;
-
-        if(Str::equals($this->name, $name, false))
+        }
+        if(strcasecmp($this->getName(), $name) === 0 || strcasecmp($this->getTranslatedName(), $name) === 0){
             return true;
-
+        }
         foreach($this->aliases as $alias){
-            if(Str::equals($alias, $name, false))
+            if(strcasecmp($alias, $name) === 0){
                 return true;
+            }
         }
         return false;
     }
 
-    /** @param string[] $args */
     public function valid(CommandSender $sender, array $args) : bool{
-        return $this->testName($sender, array_shift($args));
+        return $this->testName($args[0] ?? null);
     }
 
-    /**
-     * @param string[] $args
-     *
-     * @return mixed[]|int name => value. if parse failed return int
-     */
-    public function parse(CommandSender $sender, array $args){
-        if(!$this->testName($sender, $args[0]))
+    public function parse(CommandSender $sender, array $args, bool $silent = false) : array|int{
+        if(!$this->testName($args[0] ?? null)){
             return self::ERROR_NAME_MISMATCH;
+        }
+        array_shift($args);
+        return parent::parse($sender, $args, $silent);
+    }
 
-        return parent::parse($sender, $args);
+    public function toNetwork(?CommandSender $sender = null) : CommandOverload{
+        return $this->toNetworkOverload([$this->getNameParameter($sender)->prepare($this, $sender), ...$this->getParameters($sender)]);
     }
 }

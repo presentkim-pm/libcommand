@@ -26,44 +26,39 @@ namespace kim\present\lib\command\listener;
 
 use kim\present\lib\command\enum\Enum;
 use kim\present\lib\command\enum\EnumFactory;
-use pocketmine\event\level\LevelLoadEvent;
-use pocketmine\event\level\LevelUnloadEvent;
 use pocketmine\event\Listener;
 use pocketmine\event\player\PlayerJoinEvent;
 use pocketmine\event\player\PlayerQuitEvent;
+use pocketmine\event\world\WorldLoadEvent;
+use pocketmine\event\world\WorldUnloadEvent;
+use function strtolower;
 
+/** Keeps the builtin enums (online players, all players, worlds) up to date */
 class EnumUpdateListener implements Listener{
     use ListenerTrait;
 
-    /**
-     * @priority MONITOR
-     */
+    /** @priority MONITOR */
     public function onPlayerJoin(PlayerJoinEvent $event) : void{
         $player = $event->getPlayer();
-        EnumFactory::getInstance()->get(Enum::PLAYERS)->set(strtolower($player->getName()), $player);
+        $name = strtolower($player->getName());
+        $factory = EnumFactory::getInstance();
+        $factory->get(Enum::PLAYERS)?->set($name, $player);
+        $factory->get(Enum::PLAYERS_INCLUDE_OFFLINE)?->set($name, $player->getName());
     }
 
-    /**
-     * @priority MONITOR
-     */
+    /** @priority MONITOR */
     public function onPlayerQuit(PlayerQuitEvent $event) : void{
-        $player = $event->getPlayer();
-        EnumFactory::getInstance()->get(Enum::PLAYERS)->remove(strtolower($player->getName()));
+        EnumFactory::getInstance()->get(Enum::PLAYERS)?->remove(strtolower($event->getPlayer()->getName()));
     }
 
-    /**
-     * @priority MONITOR
-     */
-    public function onWorldLoad(LevelLoadEvent $event) : void{
-        $world = $event->getLevel();
-        EnumFactory::getInstance()->get(Enum::WORLDS)->set(strtolower($world->getFolderName()), $world);
+    /** @priority MONITOR */
+    public function onWorldLoad(WorldLoadEvent $event) : void{
+        $world = $event->getWorld();
+        EnumFactory::getInstance()->get(Enum::WORLDS)?->set(strtolower($world->getFolderName()), $world);
     }
 
-    /**
-     * @priority MONITOR
-     */
-    public function onWorldUnload(LevelUnloadEvent $event) : void{
-        $world = $event->getLevel();
-        EnumFactory::getInstance()->get(Enum::WORLDS)->remove(strtolower($world->getFolderName()));
+    /** @priority MONITOR */
+    public function onWorldUnload(WorldUnloadEvent $event) : void{
+        EnumFactory::getInstance()->get(Enum::WORLDS)?->remove(strtolower($event->getWorld()->getFolderName()));
     }
 }

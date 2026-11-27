@@ -29,72 +29,71 @@ use kim\present\lib\command\enum\Enum;
 use kim\present\lib\command\overload\Overload;
 use kim\present\lib\command\traits\LabelHolderTrait;
 use pocketmine\command\CommandSender;
-use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
-use pocketmine\network\mcpe\protocol\types\CommandParameter;
+use pocketmine\network\mcpe\protocol\types\command\CommandParameter;
+use function explode;
 
-abstract class Parameter extends CommandParameter{
+/**
+ * One parameter of an overload: how the arguments are parsed, and how the client is told about it.
+ *
+ * Parameter objects are templates: {@link Overload::getParameters()} gives a prepared clone of each.
+ */
+abstract class Parameter{
     use LabelHolderTrait;
 
-    /** @var Overload|null */
-    protected $overload = null;
+    protected ?Overload $overload = null;
 
-    /** @var int length of parameter */
-    protected $length = 1;
+    /** @var int how many arguments (words) the parameter takes */
+    protected int $length = 1;
 
-    /** @var Enum|null */
-    public $enum;
+    protected mixed $default = null;
 
-    /** @var mixed */
-    protected $default = null;
+    protected ?string $postfix = null;
 
-    public function __construct(string $name = null, bool $optional = false, ?Enum $enum = null, ?Overload $overload = null){
+    protected int $flags = 0;
+
+    public function __construct(
+        protected string $name,
+        protected bool $optional = false,
+        public ?Enum $enum = null,
+        ?Overload $overload = null
+    ){
         $this->overload = $overload;
-
-        $this->paramName = $name;
-        $this->isOptional = $optional;
-        $this->enum = $enum;
         $this->setLabel($name);
-        $this->paramType = $this->getParamType();
-        $this->flags = $this->getFlags();
     }
 
     public function getOverload() : ?Overload{
         return $this->overload;
     }
 
-    public function setOverload(Overload $overload) : Parameter{
+    public function setOverload(Overload $overload) : static{
         $this->overload = $overload;
         return $this;
     }
 
     public function getBaseCommand() : ?BaseCommand{
-        return $this->overload !== null ? $this->overload->getBaseCommand() : null;
+        return $this->overload?->getBaseCommand();
     }
 
-    /** @param string[] $params */
+    /** @param array<int, string|int|float> $params */
     public function sendMessage(CommandSender $sender, string $str, array $params = []) : void{
-        $this->getBaseCommand()->sendMessage($sender, $str, $params);
+        $this->getBaseCommand()?->sendMessage($sender, $str, $params);
     }
 
-    public function getName() : ?string{
-        return $this->paramName;
+    public function getName() : string{
+        return $this->name;
     }
 
-    public function setName(?string $name) : Parameter{
-        $this->paramName = $name;
+    public function setName(string $name) : static{
+        $this->name = $name;
         return $this;
     }
 
-    public function getParamType() : int{
-        return $this->getType() | AvailableCommandsPacket::ARG_FLAG_VALID;
-    }
-
     public function isOptional() : bool{
-        return $this->isOptional;
+        return $this->optional;
     }
 
-    public function setOptional(bool $isOptional) : Parameter{
-        $this->isOptional = $isOptional;
+    public function setOptional(bool $optional) : static{
+        $this->optional = $optional;
         return $this;
     }
 
@@ -102,20 +101,26 @@ abstract class Parameter extends CommandParameter{
         return $this->flags;
     }
 
+    public function setFlags(int $flags) : static{
+        $this->flags = $flags;
+        return $this;
+    }
+
     public function getEnum() : ?Enum{
         return $this->enum;
     }
 
-    public function setEnum(?Enum $enum) : Parameter{
+    public function setEnum(?Enum $enum) : static{
         $this->enum = $enum;
         return $this;
     }
 
-    public function getDefault(){
+    /** The value of the parameter when it is optional and not given */
+    public function getDefault() : mixed{
         return $this->default;
     }
 
-    public function setDefault($default) : Parameter{
+    public function setDefault(mixed $default) : static{
         $this->default = $default;
         return $this;
     }
@@ -124,7 +129,7 @@ abstract class Parameter extends CommandParameter{
         return $this->postfix;
     }
 
-    public function setPostfix(?string $postfix) : Parameter{
+    public function setPostfix(?string $postfix) : static{
         $this->postfix = $postfix;
         return $this;
     }
@@ -133,11 +138,12 @@ abstract class Parameter extends CommandParameter{
         return $this->length;
     }
 
-    public function setLength(int $length) : Parameter{
+    public function setLength(int $length) : static{
         $this->length = $length;
         return $this;
     }
 
+    /** @return string|null the id of the message sent when the argument is invalid, null to send nothing */
     public function getFailureMessage(CommandSender $sender, string $argument) : ?string{
         return "commands.generic.parameter.invalid";
     }
@@ -148,38 +154,60 @@ abstract class Parameter extends CommandParameter{
     }
 
     public function getTranslatedName(Overload $overload, ?CommandSender $sender = null) : string{
-        $messageId = $overload->getMessageId("parameter.{$this->getLabel()}");
-        $name = $this->getBaseCommand()->getMessage($sender, $messageId);
-        return $messageId === $name ? $this->getName() : $name;
+        return $overload->getBaseCommand()->findMessage($overload->getMessageId("parameter.{$this->getLabel()}"), [], $sender) ?? $this->getName();
     }
 
-    public function prepare(Overload $overload, ?CommandSender $sender = null) : Parameter{
+    /** Applies what depends on the overload and on the sender (the translated name, the enum, ...) */
+    public function prepare(Overload $overload, ?CommandSender $sender = null) : static{
         return $this->setName($this->getTranslatedName($overload, $sender));
     }
 
+    /** Whether the argument looks like a value of this parameter, without any side effect */
     public function valid(CommandSender $sender, string $argument) : bool{
         return true;
     }
 
-    /** @return string */
-    public function parse(CommandSender $sender, string $argument){
+    /**
+     * Parses the argument, and tells the sender if it is invalid.
+     *
+     * @return mixed null if the argument is invalid
+     */
+    public function parse(CommandSender $sender, string $argument) : mixed{
         $result = $this->parseSilent($sender, $argument);
-        if($result !== null)
-            return $result;
-
-        $failureMessage = $this->getFailureMessage($sender, $argument);
-        if(is_string($failureMessage)){
-            $this->getBaseCommand()->sendMessage($sender, $failureMessage, explode(" ", $argument));
+        if($result === null){
+            $failureMessage = $this->getFailureMessage($sender, $argument);
+            if($failureMessage !== null){
+                $this->sendMessage($sender, $failureMessage, explode(" ", $argument));
+            }
         }
-        return null;
+        return $result;
     }
 
-    /** @return string */
-    public function parseSilent(CommandSender $sender, string $argument){
+    /**
+     * Parses the argument without telling anything to the sender.
+     *
+     * @return mixed null if the argument is invalid
+     */
+    public function parseSilent(CommandSender $sender, string $argument) : mixed{
         return $argument;
     }
 
+    /** @return int one of the AvailableCommandsPacket::ARG_TYPE_* constants */
     abstract public function getType() : int;
 
     abstract public function getTypeName() : string;
+
+    /** The protocol structure the client gets */
+    public function toNetwork() : CommandParameter{
+        if($this->enum !== null){
+            $network = $this->enum->toNetwork();
+            return $this->enum->isDynamic()
+                ? CommandParameter::softEnum($this->name, $network, $this->flags, $this->optional)
+                : CommandParameter::enum($this->name, $network, $this->flags, $this->optional);
+        }
+        if($this->postfix !== null){
+            return CommandParameter::postfixed($this->name, $this->postfix, $this->flags, $this->optional);
+        }
+        return CommandParameter::standard($this->name, $this->getType(), $this->flags, $this->optional);
+    }
 }

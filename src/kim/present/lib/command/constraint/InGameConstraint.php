@@ -26,15 +26,13 @@ namespace kim\present\lib\command\constraint;
 
 use kim\present\lib\command\BaseCommand;
 use pocketmine\command\CommandSender;
-use pocketmine\Player;
+use pocketmine\player\Player;
 
 class InGameConstraint implements Constraint{
-    /** @param string[] $args */
     public function test(CommandSender $sender, BaseCommand $command, array $args) : bool{
         return $sender instanceof Player;
     }
 
-    /** @param string[] $args */
     public function onFailure(CommandSender $sender, BaseCommand $command, array $args) : void{
         $command->sendMessage($sender, "commands.generic.onlyPlayer");
     }

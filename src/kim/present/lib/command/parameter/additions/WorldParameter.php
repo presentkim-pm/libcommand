@@ -27,11 +27,12 @@ namespace kim\present\lib\command\parameter\additions;
 use kim\present\lib\command\enum\Enum;
 use kim\present\lib\command\enum\EnumFactory;
 use kim\present\lib\command\overload\Overload;
-use kim\present\lib\command\parameter\defaults\StringParameter;
-use kim\present\lib\command\parameter\Parameter;
+use kim\present\lib\command\parameter\defaults\EnumParameter;
 use pocketmine\command\CommandSender;
+use pocketmine\world\World;
 
-class WorldParameter extends StringParameter{
+/** A loaded world; the parsed result is the {@link World} */
+class WorldParameter extends EnumParameter{
     public function getTypeName() : string{
         return "world";
     }
@@ -40,7 +41,7 @@ class WorldParameter extends StringParameter{
         return "commands.generic.invalidWorld";
     }
 
-    public function prepare(Overload $overload, ?CommandSender $sender = null) : Parameter{
+    public function prepare(Overload $overload, ?CommandSender $sender = null) : static{
         $this->enum = EnumFactory::getInstance()->get(Enum::WORLDS);
         return parent::prepare($overload, $sender);
     }

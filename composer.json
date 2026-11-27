@@ -1,0 +1,30 @@
+{
+  "name": "presentkim/libcommand",
+  "description": "Command library for PocketMine-MP: typed parameters, overloads, subcommands and client-side autocompletion",
+  "type": "library",
+  "license": "MIT",
+  "require": {
+    "php": "^8.4",
+    "pocketmine/pocketmine-mp": "^5.0"
+  },
+  "require-dev": {
+    "axolotl-pm/pocketmine-mp": "^5.51",
+    "phpunit/phpunit": "^12.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "kim\\present\\lib\\command\\": "src/kim/present/lib/command/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "kim\\present\\lib\\command\\tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "test": "phpunit"
+  },
+  "config": {
+    "sort-packages": true
+  }
+}

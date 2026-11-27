@@ -26,6 +26,9 @@ namespace kim\present\lib\command\parameter\defaults;
 
 use pocketmine\command\CommandSender;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
+use function is_array;
+use function json_decode;
+use function preg_match;
 
 class JsonParameter extends TextParameter{
     public function getType() : int{
@@ -37,12 +40,12 @@ class JsonParameter extends TextParameter{
     }
 
     public function valid(CommandSender $sender, string $argument) : bool{
-        return preg_match("/^{(.*)}$/", $argument);
+        return preg_match("/^{(.*)}$/s", $argument) === 1;
     }
 
-    /** @return mixed[]|null the parsed json array */
-    public function parseSilent(CommandSender $sender, string $argument){
+    /** @return array<mixed>|null the decoded object */
+    public function parseSilent(CommandSender $sender, string $argument) : ?array{
         $data = json_decode($argument, true);
-        return $data === null || !is_array($data) ? null : $data;
+        return is_array($data) ? $data : null;
     }
 }

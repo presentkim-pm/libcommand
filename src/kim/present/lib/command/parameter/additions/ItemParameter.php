@@ -27,15 +27,11 @@ namespace kim\present\lib\command\parameter\additions;
 use kim\present\lib\command\parameter\defaults\StringParameter;
 use pocketmine\command\CommandSender;
 use pocketmine\item\Item;
-use pocketmine\item\ItemFactory;
-use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
-use pocketmine\Player;
+use pocketmine\item\StringToItemParser;
+use pocketmine\player\Player;
 
+/** An item by its name (`diamond`, `minecraft:diamond`, ...), or `~` for the item in the hand of the player */
 class ItemParameter extends StringParameter{
-    public function getType() : int{
-        return AvailableCommandsPacket::ARG_TYPE_INT;
-    }
-
     public function getTypeName() : string{
         return "item";
     }
@@ -44,14 +40,10 @@ class ItemParameter extends StringParameter{
         return "commands.give.item.notFound";
     }
 
-    /** @return Item|null */
-    public function parseSilent(CommandSender $sender, string $argument){
-        if($sender instanceof Player && $argument === "~")
+    public function parseSilent(CommandSender $sender, string $argument) : ?Item{
+        if($sender instanceof Player && $argument === "~"){
             return $sender->getInventory()->getItemInHand();
-        try{
-            return ItemFactory::fromStringSingle($argument);
-        }catch(\InvalidArgumentException $e){
-            return null;
         }
+        return StringToItemParser::getInstance()->parse($argument);
     }
 }

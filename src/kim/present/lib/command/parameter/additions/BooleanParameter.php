@@ -28,9 +28,9 @@ use kim\present\lib\command\enum\Enum;
 use kim\present\lib\command\enum\EnumFactory;
 use kim\present\lib\command\overload\Overload;
 use kim\present\lib\command\parameter\defaults\EnumParameter;
-use kim\present\lib\command\parameter\Parameter;
 use pocketmine\command\CommandSender;
 
+/** `true` or `false`; the parsed result is a bool */
 class BooleanParameter extends EnumParameter{
     public function getTypeName() : string{
         return "Boolean";
@@ -40,7 +40,7 @@ class BooleanParameter extends EnumParameter{
         return "commands.generic.boolean.invalid";
     }
 
-    public function prepare(Overload $overload, ?CommandSender $sender = null) : Parameter{
+    public function prepare(Overload $overload, ?CommandSender $sender = null) : static{
         $this->enum = EnumFactory::getInstance()->get(Enum::BOOLEAN);
         return parent::prepare($overload, $sender);
     }

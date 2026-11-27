@@ -24,45 +24,72 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command\enum;
 
-use kim\present\lib\arrayutils\ArrayUtils as Arr;
-use kim\present\lib\stringutils\StringUtils as Str;
-use pocketmine\network\mcpe\protocol\types\CommandEnum;
-use pocketmine\Server;
+use pocketmine\network\mcpe\protocol\types\command\CommandHardEnum;
+use pocketmine\network\mcpe\protocol\types\command\CommandSoftEnum;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function str_contains;
 
-class Enum extends CommandEnum{
+/**
+ * A named set of values (name => value) a parameter accepts, and that the client uses for autocompletion.
+ *
+ * - A *fixed* enum (e.g. `bool`) is sent as a hard enum, compiled into the command list.
+ * - A *dynamic* enum (e.g. the online players) is sent as a soft enum, whose values can change at runtime; the change
+ *   is delivered to the clients with the `onUpdate` closure given to the constructor.
+ */
+class Enum{
     public const BOOLEAN = "bool";
     public const PLAYERS = "target";
-    public const PLAYERS_INCLUE_OFFLINE = "allplayer";
+    public const PLAYERS_INCLUDE_OFFLINE = "allplayer";
     public const WORLDS = "worlds";
 
-    /** @var mixed[] name => value */
-    protected $values;
+    /** @var array<string, mixed> */
+    protected array $values = [];
 
-    /** @param mixed[]|null $values name => value */
-    public function __construct(string $name, ?array $values = null){
-        $this->enumName = $name;
-        $this->values = $values ?? [];
-        $this->enumValues = $this->getValues();
+    private CommandHardEnum|CommandSoftEnum|null $network = null;
+
+    /**
+     * @param array<string|int, mixed>|null $values name => value
+     * @param \Closure(Enum) : void|null $onUpdate called when the values of a dynamic enum are changed
+     */
+    public function __construct(
+        protected string $name,
+        ?array $values = null,
+        protected bool $dynamic = false,
+        protected ?\Closure $onUpdate = null
+    ){
+        foreach($values ?? [] as $key => $value){
+            $this->values[(string) $key] = $value;
+        }
     }
 
     public function getName() : string{
-        return $this->enumName;
+        return $this->name;
     }
 
-    /** @return string[] name[] */
+    public function isDynamic() : bool{
+        return $this->dynamic;
+    }
+
+    /**
+     * The values the client sees, the ones with a space are quoted.
+     *
+     * @return string[]
+     */
     public function getValues() : array{
-        return Arr::keysFrom($this->values)
-            ->mapAs(function($value){
-                return is_string($value) && Str::contains((string) $value, " ") ? "\"$value\"" : $value;
-            });
+        return array_map(
+            static fn(string $name) : string => str_contains($name, " ") ? "\"$name\"" : $name,
+            array_keys($this->values)
+        );
     }
 
-    /** @return mixed[] name => value */
-    public function getAll(){
+    /** @return array<string, mixed> name => value */
+    public function getAll() : array{
         return $this->values;
     }
 
-    /** @param mixed[] $values name => value */
+    /** @param array<string|int, mixed> $values name => value */
     public function setAll(array $values) : Enum{
         $this->values = [];
         foreach($values as $name => $value){
@@ -73,16 +100,15 @@ class Enum extends CommandEnum{
     }
 
     public function has(string $name) : bool{
-        return isset($this->values[$name]);
+        return array_key_exists($name, $this->values);
     }
 
-    /** @return mixed|null */
-    public function get(string $name){
+    public function get(string $name) : mixed{
         return $this->values[$name] ?? null;
     }
 
-    public function set(string $name, $value) : Enum{
-        if(!isset($this->values[$name]) || $this->values[$name] !== $value){
+    public function set(string $name, mixed $value) : Enum{
+        if(!array_key_exists($name, $this->values) || $this->values[$name] !== $value){
             $this->values[$name] = $value;
             $this->onUpdate();
         }
@@ -90,20 +116,27 @@ class Enum extends CommandEnum{
     }
 
     public function remove(string $name) : Enum{
-        if(isset($this->values[$name])){
+        if(array_key_exists($name, $this->values)){
             unset($this->values[$name]);
             $this->onUpdate();
         }
         return $this;
     }
 
+    /**
+     * The protocol structure of this enum. The same object is returned until the values change, so that the packet
+     * assembler sends an enum used by several parameters once.
+     */
+    public function toNetwork() : CommandHardEnum|CommandSoftEnum{
+        return $this->network ??= $this->dynamic
+            ? new CommandSoftEnum($this->name, $this->getValues())
+            : new CommandHardEnum($this->name, $this->getValues());
+    }
+
     protected function onUpdate() : void{
-        /*
-         * TODO: Figure out how to use softEnums
-        */
-        $this->enumValues = $this->getValues();
-        foreach(Server::getInstance()->getOnlinePlayers() as $player){
-            $player->sendCommandData();
+        $this->network = null;
+        if($this->dynamic && $this->onUpdate !== null){
+            ($this->onUpdate)($this);
         }
     }
 }

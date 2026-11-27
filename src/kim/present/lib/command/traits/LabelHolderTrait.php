@@ -1,4 +1,4 @@
-<?php /** @noinspection PhpParamsInspection */
+<?php
 
 /*
  *
@@ -24,15 +24,16 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command\traits;
 
+use function strtolower;
+
 trait LabelHolderTrait{
-    /** @var string */
-    protected $label;
+    protected string $label = "";
 
     public function getLabel() : string{
         return $this->label;
     }
 
-    public function setLabel(string $label){
+    public function setLabel(string $label) : void{
         $this->label = strtolower($label);
     }
 }

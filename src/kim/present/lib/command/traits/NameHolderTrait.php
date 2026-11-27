@@ -1,4 +1,4 @@
-<?php /** @noinspection PhpParamsInspection */
+<?php
 
 /*
  *
@@ -25,14 +25,13 @@ declare(strict_types=1);
 namespace kim\present\lib\command\traits;
 
 trait NameHolderTrait{
-    /** @var string */
-    protected $name;
+    protected string $name = "";
 
     public function getName() : string{
         return $this->name;
     }
 
-    public function setName(string $name){
+    public function setName(string $name) : void{
         $this->name = $name;
     }
 }

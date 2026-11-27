@@ -24,11 +24,12 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command\parameter\defaults;
 
+use kim\present\lib\command\enum\Enum;
 use kim\present\lib\command\overload\Overload;
 use kim\present\lib\command\parameter\Parameter;
-use pocketmine\command\CommandSender;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
 
+/** All the remaining arguments, joined with spaces */
 class TextParameter extends Parameter{
     public function getType() : int{
         return AvailableCommandsPacket::ARG_TYPE_RAWTEXT;
@@ -38,8 +39,8 @@ class TextParameter extends Parameter{
         return "text";
     }
 
-    public function prepare(Overload $overload, ?CommandSender $sender = null) : Parameter{
-        $this->setLength(PHP_INT_MAX);
-        return parent::prepare($overload, $sender);
+    public function __construct(string $name, bool $optional = false, ?Enum $enum = null, ?Overload $overload = null){
+        parent::__construct($name, $optional, $enum, $overload);
+        $this->length = PHP_INT_MAX;
     }
 }

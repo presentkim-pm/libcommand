@@ -24,17 +24,23 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command\parameter\defaults;
 
+use kim\present\lib\command\enum\Enum;
 use kim\present\lib\command\overload\Overload;
 use kim\present\lib\command\parameter\Parameter;
-use kim\present\lib\stringutils\StringUtils as Str;
 use pocketmine\command\CommandSender;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
-use pocketmine\Player;
+use pocketmine\player\Player;
+use function count;
+use function explode;
+use function floor;
+use function preg_match;
+use function str_starts_with;
+use function substr;
 
+/** Three coordinates; a player may use `~` (relative to the position of the player) like in vanilla */
 class Vector3Parameter extends Parameter{
-    /** @var bool Whether to rounding down the coordinates */
-    protected $isFloor = false;
+    protected bool $isFloor = false;
 
     public function getType() : int{
         return AvailableCommandsPacket::ARG_TYPE_POSITION;
@@ -44,42 +50,41 @@ class Vector3Parameter extends Parameter{
         return "x y z";
     }
 
-    public function prepare(Overload $overload, ?CommandSender $sender = null) : Parameter{
-        $this->setLength(3);
-        return parent::prepare($overload, $sender);
+    public function __construct(string $name, bool $optional = false, ?Enum $enum = null, ?Overload $overload = null){
+        parent::__construct($name, $optional, $enum, $overload);
+        $this->length = 3;
     }
 
     public function valid(CommandSender $sender, string $argument) : bool{
-        $pattern = "/^" . ($sender instanceof Player ? "(~|~\+)?" : "") . "-?(\d+|\d*\.\d+)$/";
-        foreach(explode(" ", $argument) as $coord){
-            if(!preg_match($pattern, $coord))
+        $coords = explode(" ", $argument);
+        if(count($coords) !== 3){
+            return false;
+        }
+        $number = "[+-]?(?:\\d+|\\d*\\.\\d+)";
+        $pattern = $sender instanceof Player ? "/^(?:~(?:$number)?|$number)$/" : "/^$number$/";
+        foreach($coords as $coord){
+            if(preg_match($pattern, $coord) !== 1){
                 return false;
+            }
         }
         return true;
     }
 
-    /** @return Vector3|null */
-    public function parseSilent(CommandSender $sender, string $argument){
-        if(!$this->valid($sender, $argument))
+    public function parseSilent(CommandSender $sender, string $argument) : ?Vector3{
+        if(!$this->valid($sender, $argument)){
             return null;
+        }
 
-        $argument = explode(" ", $argument);
-        $coords = [
-            "x" => $argument[0],
-            "y" => $argument[1],
-            "z" => $argument[2]
-        ];
-        foreach($coords as $coordName => &$coord){
-            if($sender instanceof Player && Str::startsWith($coord, "~")){
-                /** @var Player $sender */
-                $coord = $sender->getLocation()->{$coordName} + (float) substr($coord, 1);
+        $coords = [];
+        foreach(explode(" ", $argument) as $i => $coord){
+            if($sender instanceof Player && str_starts_with($coord, "~")){
+                $location = $sender->getLocation();
+                $base = [$location->x, $location->y, $location->z][$i];
+                $coord = $base + (float) substr($coord, 1);
             }else{
                 $coord = (float) $coord;
             }
-
-            if($this->isFloor()){
-                $coord = (int) $coord;
-            }
+            $coords[] = $this->isFloor ? (int) floor($coord) : $coord;
         }
         return new Vector3(...$coords);
     }
@@ -88,7 +93,7 @@ class Vector3Parameter extends Parameter{
         return $this->isFloor;
     }
 
-    public function setFloor(bool $isFloor) : Vector3Parameter{
+    public function setFloor(bool $isFloor) : static{
         $this->isFloor = $isFloor;
         return $this;
     }

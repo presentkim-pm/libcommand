@@ -27,13 +27,17 @@ namespace kim\present\lib\command\parameter\defaults;
 use kim\present\lib\command\enum\Enum;
 use kim\present\lib\command\enum\EnumFactory;
 use kim\present\lib\command\overload\Overload;
-use kim\present\lib\command\parameter\Parameter;
 use pocketmine\command\CommandSender;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
+use pocketmine\player\Player;
+use function preg_match;
 
+/**
+ * A player. The parsed result is the online {@link Player}, or the name (string) of an offline player when
+ * {@link setIncludeOffline()} is on and the player has no online session.
+ */
 class PlayerParameter extends EnumParameter{
-    /** @var bool Whether to include offline players */
-    protected $includeOffline = false;
+    protected bool $includeOffline = false;
 
     public function getType() : int{
         return AvailableCommandsPacket::ARG_TYPE_TARGET;
@@ -47,20 +51,25 @@ class PlayerParameter extends EnumParameter{
         return "commands.generic.player.notFound";
     }
 
-    public function prepare(Overload $overload, ?CommandSender $sender = null) : Parameter{
-        $this->enum = EnumFactory::getInstance()->get($this->isIncludeOffline() ? Enum::PLAYERS_INCLUE_OFFLINE : Enum::PLAYERS);
+    public function prepare(Overload $overload, ?CommandSender $sender = null) : static{
+        $this->enum = EnumFactory::getInstance()->get($this->isIncludeOffline() ? Enum::PLAYERS_INCLUDE_OFFLINE : Enum::PLAYERS);
         return parent::prepare($overload, $sender);
     }
 
     public function valid(CommandSender $sender, string $argument) : bool{
-        return preg_match("/^([a-zA-Z_][a-zA-Z_ 0-9]*)$/", $argument) !== false;
+        return preg_match("/^[a-zA-Z0-9_][a-zA-Z0-9_ ]*$/", $argument) === 1;
+    }
+
+    /** @return Player|string|null */
+    public function parseSilent(CommandSender $sender, string $argument) : mixed{
+        return parent::parseSilent($sender, $argument);
     }
 
     public function isIncludeOffline() : bool{
         return $this->includeOffline;
     }
 
-    public function setIncludeOffline(bool $includeOffline) : PlayerParameter{
+    public function setIncludeOffline(bool $includeOffline) : static{
         $this->includeOffline = $includeOffline;
         return $this;
     }

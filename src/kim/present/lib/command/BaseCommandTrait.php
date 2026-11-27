@@ -1,4 +1,4 @@
-<?php /** @noinspection PhpParamsInspection */
+<?php
 
 /*
  *
@@ -25,27 +25,33 @@ declare(strict_types=1);
 namespace kim\present\lib\command;
 
 use kim\present\lib\command\config\CommandConfigTrait;
+use kim\present\lib\command\translator\MessageTranslatorHolder;
 use pocketmine\plugin\PluginBase;
+use function strtolower;
+use function trim;
 
 /**
- * This trait override most methods in the {@link PluginBase} abstract class.
+ * For the main class of a plugin: creates the {@link BaseCommand} of the plugin from `command.yml`.
+ * Implement {@link MessageTranslatorHolder} too to translate the messages of the commands.
+ *
+ * @phpstan-require-extends PluginBase
  */
 trait BaseCommandTrait{
     use CommandConfigTrait;
 
-    /** @var BaseCommand */
-    private $baseCommand = [];
+    /** @var BaseCommand[] */
+    private array $baseCommand = [];
 
+    /** @param string|null $label the id of the command, the name of the plugin by default */
     public function getBaseCommand(?string $label = null) : BaseCommand{
-        if(!isset($this->baseCommand[$label = trim(strtolower($label ?? $this->getName()))])){
-            $this->baseCommand[$label] = $this->createCommand($label);
-        }
-
-        return $this->baseCommand[$label];
+        $label = trim(strtolower($label ?? $this->getName()));
+        return $this->baseCommand[$label] ??= $this->createCommand($label);
     }
 
     public function createCommand(?string $label = null) : BaseCommand{
         $label = trim(strtolower($label ?? $this->getName()));
-        return new BaseCommand($label, $this, $this->getCommandConfig()->getData($label));
+        $data = $this->getCommandConfig()->getData($label)
+            ?? throw new config\CommandConfigException("Command configuration of \"$label\" not found in command.yml");
+        return new BaseCommand($label, $this, $data, $this instanceof MessageTranslatorHolder ? $this->getMessageTranslator() : null);
     }
 }

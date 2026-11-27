@@ -27,6 +27,7 @@ namespace kim\present\lib\command\parameter\defaults;
 use kim\present\lib\command\parameter\Parameter;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
 
+/** A command line (the client completes it like a `/execute run` command) */
 class CommandParameter extends Parameter{
     public function getType() : int{
         return AvailableCommandsPacket::ARG_TYPE_COMMAND;

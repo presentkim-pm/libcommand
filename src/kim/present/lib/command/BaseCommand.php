@@ -24,114 +24,166 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command;
 
-use kim\present\lib\arrayutils\ArrayUtils as Arr;
 use kim\present\lib\command\config\CommandConfigData;
+use kim\present\lib\command\config\PermissionDefaults;
 use kim\present\lib\command\constraint\Constraint;
 use kim\present\lib\command\overload\NamedOverload;
 use kim\present\lib\command\overload\Overload;
-use kim\present\lib\command\parameter\Parameter;
-use kim\present\lib\translator\TranslatorHolder;
+use kim\present\lib\command\translator\DefaultMessages;
+use kim\present\lib\command\translator\MessageTranslator;
 use pocketmine\command\Command;
 use pocketmine\command\CommandSender;
-use pocketmine\command\PluginIdentifiableCommand;
-use pocketmine\lang\TranslationContainer;
-use pocketmine\permission\Permission;
+use pocketmine\network\mcpe\protocol\types\command\CommandOverload;
 use pocketmine\permission\PermissionManager;
-use pocketmine\Player;
 use pocketmine\plugin\Plugin;
-use pocketmine\plugin\PluginBase;
-use pocketmine\Server;
+use pocketmine\plugin\PluginOwned;
 use pocketmine\utils\TextFormat;
+use function array_map;
+use function count;
+use function implode;
+use function strtolower;
+use function trim;
 
-class BaseCommand extends Command implements PluginIdentifiableCommand{
-    /** @var PluginBase&TranslatorHolder */
-    private $owningPlugin;
-
+/**
+ * A command with typed parameters.
+ *
+ * - The command has {@link Overload overloads}; the first one the arguments fit is run with the parsed arguments.
+ *   A {@link NamedOverload} is a subcommand.
+ * - The name, aliases and permission defaults come from the {@link CommandConfigData}, so server owners can change them.
+ * - {@link listener\AvailableCommandsListener} tells the clients the parameters of the overloads for autocompletion.
+ *
+ * The "label" of the command is its stable id (messages are `commands.<label>.*`, permission is `<label>.cmd`), while
+ * `getName()` / `getLabel()` of PocketMine's {@link Command} are the configured name the command is registered with.
+ */
+class BaseCommand extends Command implements PluginOwned{
     /** @var Constraint[] */
-    protected $constraints = [];
+    protected array $constraints = [];
 
     /** @var Overload[] */
-    protected $overloads = [];
+    protected array $overloads = [];
 
-    /** @var CommandConfigData */
-    protected $configData;
+    protected string $commandLabel;
 
-    /** @param string[] $aliases */
-    public function __construct(string $label, PluginBase $owner, CommandConfigData $configData){
-        if(!$owner instanceof TranslatorHolder)
-            throw new \InvalidArgumentException("BaseCommand's plugin must implement TranslatorHolder.");
+    protected string $mainPermission;
 
+    /** @param string $label the id of the command, see the class description */
+    public function __construct(
+        string $label,
+        protected Plugin $owningPlugin,
+        protected CommandConfigData $configData,
+        protected ?MessageTranslator $translator = null
+    ){
         parent::__construct($configData->getName(), "", null, $configData->getAliases());
-        $this->owningPlugin = $owner;
-        $this->configData = $configData;
+        $this->commandLabel = strtolower(trim($label));
 
-        $this->setLabel($label);
-        $permissionName = "{$this->getLabel()}.cmd";
-        $this->setPermission($permissionName);
-        $this->recalculatePermission($permissionName, $configData->getPermission());
-        $this->setDescription($this->getMessage(null, "commands.{$this->getLabel()}.description"));
+        $this->mainPermission = "{$this->commandLabel}.cmd";
+        $this->recalculatePermission($this->mainPermission, $configData->getPermission());
+        $this->setPermission($this->mainPermission);
+
+        $this->setDescription($this->getMessage("commands.{$this->commandLabel}.description"));
     }
 
     /** @param string[] $args */
-    public function execute(CommandSender $sender, string $commandLabel, array $args) : bool{
-        if(!$this->owningPlugin->isEnabled() || !$this->testPermission($sender))
-            return false;
+    public function execute(CommandSender $sender, string $commandLabel, array $args) : void{
+        if(!$this->owningPlugin->isEnabled() || !$this->testPermission($sender)){
+            return;
+        }
 
         foreach($this->constraints as $constraint){
             if(!$constraint->test($sender, $this, $args)){
                 $constraint->onFailure($sender, $this, $args);
-                return true;
+                return;
             }
         }
+        if(count($this->overloads) === 0){
+            $sender->sendMessage($this->getUsageMessage($sender, $commandLabel));
+            return;
+        }
 
-        if(empty($this->overloads))
-            return false;
-
-        foreach($this->overloads as $key => $overload){
-            if($overload->valid($sender, $args)){
-                $result = $overload->parse($sender, $args);
-                switch($result){
-                    case Overload::ERROR_NAME_MISMATCH:
-                        break;
-                    case Overload::ERROR_PARAMETER_INVALID:
-                    case Overload::ERROR_PARAMETER_INSUFFICIENT:
-                        $this->sendMessage($sender, "commands.generic.usage", ["/$commandLabel " . $overload->toUsageString($sender)]);
-                        return true;
-                    case Overload::ERROR_PERMISSION_DENIED:
-                        $this->sendMessage($sender, TextFormat::RED . "%commands.generic.permission");
-                        return true;
-                    default:
-                        return is_numeric($result) ? true : $overload->onParse($sender, $result);
+        //The first overload the arguments fit is run. When none fits, the first failure is the one that is told.
+        $failed = null;
+        foreach($this->overloads as $overload){
+            $result = $overload->parse($sender, $args, true);
+            if(is_array($result)){
+                if(!$overload->onParse($sender, $result)){
+                    $this->sendMessage($sender, "commands.generic.usage", ["/$commandLabel " . $overload->toUsageString($sender)]);
                 }
+                return;
+            }
+
+            switch($result){
+                case Overload::ERROR_NAME_MISMATCH:
+                    break;
+                case Overload::ERROR_CONSTRAINT_VIOLATION:
+                    return; //the constraint told the sender already
+                case Overload::ERROR_PERMISSION_DENIED:
+                    $sender->sendMessage(TextFormat::RED . $this->getMessage("commands.generic.permission", [], $sender));
+                    return;
+                default:
+                    $failed ??= [$overload, $result];
             }
         }
-        $this->sendMessage($sender, "commands.generic.usage", [$this->getUsage($sender, $commandLabel)]);
-        return true;
+
+        if($failed !== null){
+            [$overload, $result] = $failed;
+            if($result === Overload::ERROR_PARAMETER_INVALID){
+                $overload->parse($sender, $args); //not silent: tells which argument is invalid
+            }
+            $this->sendMessage($sender, "commands.generic.usage", ["/$commandLabel " . $overload->toUsageString($sender)]);
+            return;
+        }
+        $sender->sendMessage($this->getUsageMessage($sender, $commandLabel));
     }
 
-    public function getUsage(?CommandSender $sender = null, ?string $commandLabel = null) : string{
-        $usage = "/" . $commandLabel ?? $this->getName() . "}";
+    /** The usage of the command: `/<name> <overload>` for a single overload, otherwise `/<name> <overload | overload>` */
+    public function getUsage() : string{
+        return $this->buildUsage(null, $this->getName());
+    }
 
+    public function getUsageMessage(?CommandSender $sender = null, ?string $commandLabel = null) : string{
+        return $this->getMessage("commands.generic.usage", [$this->buildUsage($sender, $commandLabel ?? $this->getName())], $sender);
+    }
+
+    private function buildUsage(?CommandSender $sender, string $commandLabel) : string{
+        $usage = "/" . $commandLabel;
         $count = count($this->overloads);
-        if($count === 0)
+        if($count === 0){
             return $usage;
-
-        if($count === 1)
+        }
+        if($count === 1){
             return "$usage {$this->overloads[0]->toUsageString($sender)}";
-
-        return Arr::mapFrom($this->overloads, function(Overload $overload) use ($sender): string{
-            return $overload instanceof NamedOverload ? $overload->getTranslatedName($sender) : $overload->toUsageString($sender);
-        })->join(" | ", "$usage <", ">");
+        }
+        return "$usage <" . implode(" | ", array_map(
+            static fn(Overload $overload) : string => $overload instanceof NamedOverload ? $overload->getTranslatedName($sender) : $overload->toUsageString($sender),
+            $this->overloads
+        )) . ">";
     }
 
-    public function getMessage(?CommandSender $sender, string $str, array $params = []) : string{
-        $str = $this->owningPlugin->getTranslator()->translateTo($str, $params, $sender);
-        return Server::getInstance()->getLanguage()->translateString($str, $params);
+    /** @return string|null null if neither the translator nor the library knows the message id */
+    public function findMessage(string $id, array $params = [], ?CommandSender $sender = null) : ?string{
+        return $this->translator?->translate($id, $params, $sender) ?? DefaultMessages::translate($id, $params);
     }
 
-    /** @param string[] $params */
-    public function sendMessage(CommandSender $sender, string $str, array $params = []) : void{
-        $sender->sendMessage(new TranslationContainer($this->getMessage($sender, $str, $params), $params));
+    /**
+     * @param array<int, string|int|float> $params
+     *
+     * @return string the message, or the id if it is unknown
+     */
+    public function getMessage(string $id, array $params = [], ?CommandSender $sender = null) : string{
+        return $this->findMessage($id, $params, $sender) ?? $id;
+    }
+
+    /** @param array<int, string|int|float> $params */
+    public function sendMessage(CommandSender $sender, string $id, array $params = []) : void{
+        $sender->sendMessage($this->getMessage($id, $params, $sender));
+    }
+
+    public function getTranslator() : ?MessageTranslator{
+        return $this->translator;
+    }
+
+    public function setTranslator(?MessageTranslator $translator) : void{
+        $this->translator = $translator;
     }
 
     /** @return Constraint[] */
@@ -139,7 +191,7 @@ class BaseCommand extends Command implements PluginIdentifiableCommand{
         return $this->constraints;
     }
 
-    public function addConstraint(Constraint $constraint) : BaseCommand{
+    public function addConstraint(Constraint $constraint) : static{
         $this->constraints[] = $constraint;
         return $this;
     }
@@ -149,51 +201,54 @@ class BaseCommand extends Command implements PluginIdentifiableCommand{
         return $this->overloads;
     }
 
-    public function addOverload(?Overload $overload = null) : BaseCommand{
-        if($overload === null){
-            $overload = new Overload($this);
-        }
+    public function addOverload(?Overload $overload = null) : static{
+        $overload ??= new Overload($this);
         $this->overloads[] = $overload;
+
         if($overload instanceof NamedOverload){
-            $childData = $this->getConfigData()->getChildren($overload->getLabel());
-            $overload->setName($childData->getName());
-            $overload->setAliases($childData->getAliases());
-            $this->recalculatePermission($overload->getPermission(), $childData->getPermission());
+            $childData = $this->getConfigData()->getChild($overload->getLabel());
+            if($childData !== null){
+                $overload->setName($childData->getName());
+                $overload->setAliases($childData->getAliases());
+            }
+            $this->recalculatePermission($overload->getPermission(), $childData?->getPermission() ?? $this->getConfigData()->getPermission());
         }
         return $this;
     }
 
-    public function addNamedOverload(string $name) : BaseCommand{
+    public function addNamedOverload(string $name) : static{
         return $this->addOverload(new NamedOverload($this, $name));
     }
 
     /**
-     * @return Parameter[][]
+     * The overloads as the client gets them
+     *
+     * @return CommandOverload[]
      */
-    public function asOverloadsArray(Player $player) : array{
-        $overloads = [];
-        foreach($this->overloads as $overload){
-            $overloads[] = $overload->getParameters($player);
-        }
-        return $overloads;
+    public function toNetworkOverloads(?CommandSender $sender = null) : array{
+        return array_map(static fn(Overload $overload) : CommandOverload => $overload->toNetwork($sender), $this->overloads);
     }
 
+    /** @param string $default one of the PermissionParser::DEFAULT_* values */
     public function recalculatePermission(string $permissionName, string $default) : void{
-        $permissionManager = PermissionManager::getInstance();
-        $permission = $permissionManager->getPermission($permissionName);
-        if($permission === null){
-            $permission = new Permission($permissionName);
-            $permissionManager->addPermission($permission);
-        }
-        $permission->setDefault($default);
+        PermissionDefaults::apply($permissionName, $default, PermissionManager::getInstance());
     }
 
     public function getConfigData() : CommandConfigData{
         return $this->configData;
     }
 
-    /** @return PluginBase */
-    public function getPlugin() : Plugin{
+    /** The permission of the command, `<label>.cmd` (the permissions of its subcommands are `<label>.cmd.<subcommand label>`) */
+    public function getPermission() : string{
+        return $this->mainPermission;
+    }
+
+    /** The id of the command, `getName()` is the configured name */
+    public function getCommandLabel() : string{
+        return $this->commandLabel;
+    }
+
+    public function getOwningPlugin() : Plugin{
         return $this->owningPlugin;
     }
 }

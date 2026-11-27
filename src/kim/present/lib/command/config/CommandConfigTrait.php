@@ -1,4 +1,4 @@
-<?php /** @noinspection PhpParamsInspection */
+<?php
 
 /*
  *
@@ -25,13 +25,18 @@ declare(strict_types=1);
 namespace kim\present\lib\command\config;
 
 use pocketmine\plugin\PluginBase;
+use function copy;
+use function file_exists;
+use function preg_match;
 
 /**
- * This trait override most methods in the {@link PluginBase} abstract class.
+ * Loads `command.yml` of the plugin data folder, the default is copied from `resources/command/<server language>.yml`
+ * (or from the first `resources/command/<lang>.yml`).
+ *
+ * @phpstan-require-extends PluginBase
  */
 trait CommandConfigTrait{
-    /** @var CommandConfig */
-    private $commandConfig = null;
+    private ?CommandConfig $commandConfig = null;
 
     public function getCommandConfig() : CommandConfig{
         if($this->commandConfig === null){
@@ -40,33 +45,31 @@ trait CommandConfigTrait{
         return $this->commandConfig;
     }
 
+    /** @throws CommandConfigException */
     public function loadCommandConfig() : void{
-        if(!$this->saveDefaultCommandConfig())
+        if(!$this->saveDefaultCommandConfig()){
             throw new CommandConfigException("Default command configuration file not found");
-
+        }
         $this->commandConfig = new CommandConfig($this);
     }
 
+    /** @return bool false if there is no `command.yml` and no default for it */
     public function saveDefaultCommandConfig() : bool{
-        $configFile = "{$this->getDataFolder()}command.yml";
-        if(file_exists($configFile))
+        $configFile = $this->getDataFolder() . "command.yml";
+        if(file_exists($configFile)){
             return true;
+        }
 
-        $resource = $this->getResource("command/{$this->getServer()->getLanguage()->getLang()}.yml");
-        if($resource === null){
+        $source = $this->getResourcePath("command/{$this->getServer()->getLanguage()->getLang()}.yml");
+        if(!file_exists($source)){
+            $source = null;
             foreach($this->getResources() as $filePath => $info){
-                if(preg_match('/^command\/[a-zA-Z]{3}\.yml$/', $filePath)){
-                    $resource = $this->getResource($filePath);
+                if(preg_match('/^command\/[a-zA-Z]{3}\.yml$/', (string) $filePath) === 1){
+                    $source = $this->getResourcePath((string) $filePath);
                     break;
                 }
             }
         }
-        if($resource === null)
-            return false;
-
-        $ret = stream_copy_to_stream($resource, $fp = fopen($configFile, "wb")) > 0;
-        fclose($fp);
-        fclose($resource);
-        return $ret;
+        return $source !== null && copy($source, $configFile);
     }
 }

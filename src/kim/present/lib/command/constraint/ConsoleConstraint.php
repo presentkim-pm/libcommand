@@ -26,15 +26,13 @@ namespace kim\present\lib\command\constraint;
 
 use kim\present\lib\command\BaseCommand;
 use pocketmine\command\CommandSender;
-use pocketmine\command\ConsoleCommandSender;
+use pocketmine\console\ConsoleCommandSender;
 
 class ConsoleConstraint implements Constraint{
-    /** @param string[] $args */
     public function test(CommandSender $sender, BaseCommand $command, array $args) : bool{
         return $sender instanceof ConsoleCommandSender;
     }
 
-    /** @param string[] $args */
     public function onFailure(CommandSender $sender, BaseCommand $command, array $args) : void{
         $command->sendMessage($sender, "commands.generic.onlyConsole");
     }

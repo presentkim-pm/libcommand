@@ -24,19 +24,33 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command\parameter\additions;
 
-use kim\present\lib\command\enum\EnumFactory;
+use kim\present\lib\command\enum\Enum;
 use kim\present\lib\command\overload\Overload;
 use kim\present\lib\command\parameter\defaults\EnumParameter;
-use kim\present\lib\command\parameter\Parameter;
 use pocketmine\command\CommandSender;
+use function implode;
 
+/** A fixed word (e.g. the name of a subcommand); the parsed result is that word */
 class ConstParameter extends EnumParameter{
+    /** @var string[] the word and the aliases of the word */
+    protected array $words;
+
+    /** @param string[] $aliases other words accepted instead of the name */
+    public function __construct(string $name, array $aliases = []){
+        parent::__construct($name);
+        $this->words = [$name, ...$aliases];
+    }
+
     public function getTypeName() : string{
         return $this->getName();
     }
 
-    public function prepare(Overload $overload, ?CommandSender $sender = null) : Parameter{
-        $this->enum = EnumFactory::getInstance()->set("const-{$this->getName()}", [$this->getName() => $this->getName()]);
+    public function prepare(Overload $overload, ?CommandSender $sender = null) : static{
+        $values = [];
+        foreach($this->words as $word){
+            $values[$word] = $word;
+        }
+        $this->enum = new Enum("const-" . implode("|", $this->words), $values);
         return parent::prepare($overload, $sender);
     }
 }

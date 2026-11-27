@@ -24,15 +24,21 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command\overload;
 
-use kim\present\lib\arrayutils\ArrayUtils as Arr;
 use kim\present\lib\command\BaseCommand;
 use kim\present\lib\command\constraint\Constraint;
 use kim\present\lib\command\handler\ClosureCommandHandler;
 use kim\present\lib\command\handler\ICommandHandler;
 use kim\present\lib\command\parameter\Parameter;
 use pocketmine\command\CommandSender;
-use pocketmine\utils\TextFormat;
+use pocketmine\network\mcpe\protocol\types\command\CommandOverload;
+use function array_map;
+use function array_slice;
+use function count;
+use function implode;
 
+/**
+ * One way to call a command: a list of parameters and the handler that receives the parsed arguments.
+ */
 class Overload{
     public const ERROR_NAME_MISMATCH = -1;
     public const ERROR_PARAMETER_INSUFFICIENT = -2;
@@ -40,40 +46,36 @@ class Overload{
     public const ERROR_PERMISSION_DENIED = -4;
     public const ERROR_CONSTRAINT_VIOLATION = -5;
 
-    /** @var BaseCommand */
-    protected $baseCommand;
-
     /** @var Constraint[] */
-    protected $constraints = [];
+    protected array $constraints = [];
 
     /** @var Parameter[] */
-    protected $parameters = [];
+    protected array $parameters = [];
 
-    /** @var int */
-    protected $requireLength = 0;
+    /** @var int how many arguments are required */
+    protected int $requireLength = 0;
 
-    /** @var ICommandHandler|null */
-    protected $handler = null;
+    protected ?ICommandHandler $handler = null;
 
-    public function __construct(BaseCommand $baseCommand){
-        $this->baseCommand = $baseCommand;
+    public function __construct(protected BaseCommand $baseCommand){
     }
 
     public function getBaseCommand() : BaseCommand{
         return $this->baseCommand;
     }
 
-    /** @param string[] $params */
+    /** @param array<int, string|int|float> $params */
     public function sendMessage(CommandSender $sender, string $str, array $params = []) : void{
         $this->getBaseCommand()->sendMessage($sender, $this->getMessageId($str), $params);
     }
 
+    /** @param array<int, string|int|float> $params */
     public function getMessage(CommandSender $sender, string $str, array $params = []) : string{
-        return $this->getBaseCommand()->getMessage($sender, $this->getMessageId($str), $params);
+        return $this->getBaseCommand()->getMessage($this->getMessageId($str), $params, $sender);
     }
 
     public function getMessageId(string $str) : string{
-        return "commands.{$this->baseCommand->getLabel()}." . "$str";
+        return "commands.{$this->baseCommand->getCommandLabel()}.$str";
     }
 
     public function getPermission() : string{
@@ -81,11 +83,7 @@ class Overload{
     }
 
     public function testPermission(CommandSender $sender) : bool{
-        if($this->getPermission() == "" || $sender->hasPermission($this->getPermission()))
-            return true;
-
-        $this->baseCommand->sendMessage($sender, TextFormat::RED . "%commands.generic.permission");
-        return false;
+        return $this->getPermission() === "" || $sender->hasPermission($this->getPermission());
     }
 
     /** @return Constraint[] */
@@ -93,40 +91,52 @@ class Overload{
         return $this->constraints;
     }
 
-    public function addConstraint(Constraint $constraint) : Overload{
+    public function addConstraint(Constraint $constraint) : static{
         $this->constraints[] = $constraint;
         return $this;
     }
 
-    /** @return Parameter[] */
+    /**
+     * The parameters prepared for the sender (translated names, ...)
+     *
+     * @return Parameter[]
+     */
     public function getParameters(?CommandSender $sender = null) : array{
-        return Arr::mapFromAs($this->parameters, function(Parameter $parameter) use ($sender): Parameter{
-            return (clone $parameter)->prepare($this, $sender);
-        });
+        return array_map(
+            fn(Parameter $parameter) : Parameter => (clone $parameter)->prepare($this, $sender),
+            $this->parameters
+        );
     }
 
-    public function addParamater(Parameter $parameter) : Overload{
-        $index = count($this->parameters);
-        $before = $this->parameters[$index - 1] ?? null;
-        if($before instanceof Parameter){
-            if($before->getLength() === PHP_INT_MAX)
-                throw new \RuntimeException("You can't register parameter after infinite-length parameter");
-
-            if($before->isOptional() && !$parameter->isOptional())
-                throw new \RuntimeException("You can't register not-optional parameter after optional parameter");
-
+    /** @throws \InvalidArgumentException if the parameter cannot follow the parameters before it */
+    public function addParameter(Parameter $parameter) : static{
+        $before = $this->parameters[count($this->parameters) - 1] ?? null;
+        if($before !== null){
+            if($before->getLength() === PHP_INT_MAX){
+                throw new \InvalidArgumentException("You can't register parameter after infinite-length parameter");
+            }
+            if($before->isOptional() && !$parameter->isOptional()){
+                throw new \InvalidArgumentException("You can't register not-optional parameter after optional parameter");
+            }
             foreach($this->parameters as $oldParam){
-                if($oldParam->getLabel() === $parameter->getLabel())
-                    throw new \RuntimeException("You can't register multiple parameters with the same name");
+                if($oldParam->getLabel() === $parameter->getLabel()){
+                    throw new \InvalidArgumentException("You can't register multiple parameters with the same name");
+                }
             }
         }
 
         $parameter->setOverload($this);
         $this->parameters[] = $parameter;
         if(!$parameter->isOptional()){
-            $this->requireLength += $parameter->getLength();
+            //a text parameter needs at least one word
+            $this->requireLength += $parameter->getLength() === PHP_INT_MAX ? 1 : $parameter->getLength();
         }
         return $this;
+    }
+
+    /** @deprecated misspelled, use {@link addParameter()} */
+    public function addParamater(Parameter $parameter) : static{
+        return $this->addParameter($parameter);
     }
 
     public function getRequireLength() : int{
@@ -137,90 +147,102 @@ class Overload{
         return $this->handler;
     }
 
-    /** @param ICommandHandler|\Closure|null $handler */
-    public function setHandler($handler) : Overload{
-        if($handler instanceof \Closure){
-            $handler = new ClosureCommandHandler($handler);
-        }
-        $this->handler = $handler;
+    /** @param ICommandHandler|\Closure(CommandSender, array<int|string, mixed>, Overload) : bool|null $handler */
+    public function setHandler(ICommandHandler|\Closure|null $handler) : static{
+        $this->handler = $handler instanceof \Closure ? new ClosureCommandHandler($handler) : $handler;
         return $this;
     }
 
     public function toUsageString(?CommandSender $sender = null) : string{
-        return Arr::from($this->parameters)->map(function(Parameter $parameter) use ($sender): string{
-            return $parameter->toUsageString($this, $sender);
-        })->join(" ");
+        return implode(" ", array_map(
+            fn(Parameter $parameter) : string => $parameter->toUsageString($this, $sender),
+            $this->parameters
+        ));
     }
 
-    /** @param string[] $args */
+    /** Whether there are enough arguments to try this overload */
     public function valid(CommandSender $sender, array $args) : bool{
-        $requireCount = $this->getRequireLength();
-        $argsCount = count($args);
+        return count($args) >= $this->getRequireLength();
+    }
 
-        if($argsCount < $requireCount)
-            return false;
-
-        $offset = 0;
-        foreach($this->parameters as $parameter){
-            if($offset > $argsCount)
-                break;
-
-            if($parameter->valid($sender, Arr::sliceFrom($args, $offset, $offset + $parameter->getLength())->join(" ")))
-                return true;
-
-            $offset += $parameter->getLength();
+    /**
+     * Checks the constraints and the permission, then parses the arguments.
+     *
+     * @param string[] $args
+     * @param bool $silent whether the failure of a parameter is not told to the sender
+     *
+     * @return array<int|string, mixed>|int the parsed arguments (parameter label => value, and also argument offset =>
+     *                                      value), or one of the ERROR_* constants
+     */
+    public function parse(CommandSender $sender, array $args, bool $silent = false) : array|int{
+        $baseCommand = $this->getBaseCommand();
+        foreach($this->constraints as $constraint){
+            if(!$constraint->test($sender, $baseCommand, $args)){
+                $constraint->onFailure($sender, $baseCommand, $args);
+                return self::ERROR_CONSTRAINT_VIOLATION;
+            }
         }
-        return true;
+        if(!$this->testPermission($sender)){
+            return self::ERROR_PERMISSION_DENIED;
+        }
+        return $this->parseArguments($sender, $args, $silent);
     }
 
     /**
      * @param string[] $args
      *
-     * @return mixed[]|int name => value. if parse failed return int
+     * @return array<int|string, mixed>|int
      */
-    public function parse(CommandSender $sender, array $args){
-        $baseComand = $this->getBaseCommand();
-        foreach($this->constraints as $constraint){
-            if(!$constraint->test($sender, $baseComand, $args)){
-                $constraint->onFailure($sender, $baseComand, $args);
-                return self::ERROR_CONSTRAINT_VIOLATION;
-            }
-        }
-
-        if(!$this->testPermission($sender))
-            return self::ERROR_PERMISSION_DENIED;
-
-        $requireCount = $this->getRequireLength();
+    protected function parseArguments(CommandSender $sender, array $args, bool $silent) : array|int{
         $argsCount = count($args);
-        if($argsCount < $requireCount)
+        if($argsCount < $this->getRequireLength()){
             return self::ERROR_PARAMETER_INSUFFICIENT;
+        }
 
         $offset = 0;
         $results = [];
         foreach($this->getParameters($sender) as $parameter){
-            if($offset > $argsCount)
-                break;
-
-            if($parameter->isOptional() && empty($args[$offset])){
-                $results[$parameter->getLabel()] = $parameter->getDefault();
-                break;
+            if($offset >= $argsCount){
+                if($parameter->isOptional()){
+                    $results[$parameter->getLabel()] = $parameter->getDefault();
+                    continue;
+                }
+                return self::ERROR_PARAMETER_INSUFFICIENT;
             }
 
-            $result = $parameter->parse($sender, Arr::sliceFrom($args, $offset, $offset + $parameter->getLength())->join(" "));
-            if($result === null)
+            $length = $parameter->getLength();
+            $words = array_slice($args, $offset, $length === PHP_INT_MAX ? null : $length);
+            if(count($words) < $length && $length !== PHP_INT_MAX){
+                return self::ERROR_PARAMETER_INSUFFICIENT;
+            }
+            $argument = implode(" ", $words);
+            $result = $silent ? $parameter->parseSilent($sender, $argument) : $parameter->parse($sender, $argument);
+            if($result === null){
                 return self::ERROR_PARAMETER_INVALID;
-
-            if(!isset($results[$offset])){
-                $results[$offset] = $result;
             }
+
+            $results[$offset] ??= $result;
             $results[$parameter->getLabel()] = $result;
-            $offset += $parameter->getLength();
+            $offset += $length === PHP_INT_MAX ? $argsCount : $length;
         }
         return $results;
     }
 
-    /** @param mixed[] $args name => value */
+    /** @param array<int|string, mixed> $args parameter label => value */
     public function onParse(CommandSender $sender, array $args) : bool{
-        return $this->handler === null ? false : $this->handler->handle($sender, $args, $this);
+        return $this->handler?->handle($sender, $args, $this) ?? false;
+    }
+
+    /**
+     * The overload as the client gets it.
+     *
+     * @param Parameter[] $parameters the prepared parameters
+     */
+    protected function toNetworkOverload(array $parameters) : CommandOverload{
+        return new CommandOverload(false, array_map(static fn(Parameter $parameter) => $parameter->toNetwork(), $parameters));
+    }
+
+    public function toNetwork(?CommandSender $sender = null) : CommandOverload{
+        return $this->toNetworkOverload($this->getParameters($sender));
     }
 }

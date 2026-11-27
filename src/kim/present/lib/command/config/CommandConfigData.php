@@ -24,60 +24,72 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command\config;
 
-use pocketmine\permission\Permission;
+use pocketmine\permission\PermissionParser;
+use pocketmine\permission\PermissionParserException;
+use function gettype;
+use function is_array;
+use function is_bool;
+use function is_string;
 
+/** The configuration of a command (or of a subcommand) read from `command.yml` */
 class CommandConfigData{
-    /** @var string */
-    protected $label;
+    protected string $name;
 
-    /** @var string */
-    protected $name;
-
-    /** @var string */
-    protected $permission = "op";
+    /** One of the {@link PermissionParser}::DEFAULT_* values */
+    protected string $permission = PermissionParser::DEFAULT_OP;
 
     /** @var string[] */
-    protected $aliases = [];
+    protected array $aliases = [];
 
     /** @var CommandConfigData[] */
-    protected $childrens = [];
+    protected array $children = [];
 
-    public function __construct(string $label, array $configData){
-        $this->label = $label;
-
-        if(!isset($configData["name"]))
+    /**
+     * @param array<mixed> $configData
+     *
+     * @throws CommandConfigException
+     */
+    public function __construct(
+        protected string $label,
+        array $configData
+    ){
+        if(!isset($configData["name"])){
             throw new CommandConfigException("Command configuration must have \"name\" string");
-
-        if(!is_string($configData["name"]))
+        }
+        if(!is_string($configData["name"])){
             throw new CommandConfigException("\"name\" data is must be string, " . gettype($configData["name"]) . " given");
-
-        $this->name = (string) $configData["name"];
+        }
+        $this->name = $configData["name"];
 
         if(isset($configData["permission"])){
             try{
-                $this->permission = (string) Permission::getByName($configData["permission"]);
-            }catch(\InvalidArgumentException $e){
-                throw new CommandConfigException("Invalid permission name : \"{$configData["permission"]}}\" ");
+                $permission = $configData["permission"];
+                if(!is_string($permission) && !is_bool($permission)){
+                    throw new PermissionParserException("must be string or boolean, " . gettype($permission) . " given");
+                }
+                $this->permission = PermissionParser::defaultFromString($permission);
+            }catch(PermissionParserException $e){
+                throw new CommandConfigException("Invalid permission default of \"$label\": " . $e->getMessage(), 0, $e);
             }
         }
 
         if(isset($configData["aliases"])){
-            if(!is_array($configData["aliases"]))
+            if(!is_array($configData["aliases"])){
                 throw new CommandConfigException("\"aliases\" is must be array, " . gettype($configData["aliases"]) . " given");
-
+            }
             foreach($configData["aliases"] as $alias){
-                if(!is_string($alias))
+                if(!is_string($alias)){
                     throw new CommandConfigException("\"aliases\" data is must be string, " . gettype($alias) . " given");
-
-                $this->aliases[] = (string) $alias;
+                }
+                $this->aliases[] = $alias;
             }
         }
 
         if(isset($configData["children"])){
-            if(!is_array($configData["children"]))
+            if(!is_array($configData["children"])){
                 throw new CommandConfigException("\"children\" is must be array, " . gettype($configData["children"]) . " given");
-
-            $this->childrens = self::parse($configData["children"]);
+            }
+            $this->children = self::parse($configData["children"]);
         }
     }
 
@@ -89,6 +101,7 @@ class CommandConfigData{
         return $this->name;
     }
 
+    /** @return string one of the {@link PermissionParser}::DEFAULT_* values */
     public function getPermission() : string{
         return $this->permission;
     }
@@ -98,26 +111,27 @@ class CommandConfigData{
         return $this->aliases;
     }
 
-    /** @return CommandConfigData[] */
-    public function getChildrens() : array{
-        return $this->childrens;
+    /** @return CommandConfigData[] label => data */
+    public function getChildren() : array{
+        return $this->children;
     }
 
-    public function getChildren(string $name) : ?CommandConfigData{
-        return $this->childrens[$name] ?? null;
+    public function getChild(string $label) : ?CommandConfigData{
+        return $this->children[$label] ?? null;
     }
 
     /**
-     * @params mixed[][]
+     * @param array<mixed> $dataMap label => config data
      *
-     * @return CommandConfigData[]
+     * @return CommandConfigData[] label => data
+     * @throws CommandConfigException
      */
     public static function parse(array $dataMap) : array{
         $result = [];
         foreach($dataMap as $label => $dataConfig){
-            if(!is_array($dataConfig))
+            if(!is_array($dataConfig)){
                 throw new CommandConfigException("data is must be array, " . gettype($dataConfig) . " given");
-
+            }
             $data = new CommandConfigData((string) $label, $dataConfig);
             $result[$data->getLabel()] = $data;
         }

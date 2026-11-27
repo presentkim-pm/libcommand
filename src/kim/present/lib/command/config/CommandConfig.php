@@ -24,32 +24,30 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command\config;
 
-use pocketmine\plugin\PluginBase;
+use pocketmine\plugin\Plugin;
 use pocketmine\utils\Config;
 
+/** The `command.yml` file of the plugin data folder */
 class CommandConfig extends Config{
-    /** @var PluginBase */
-    protected $owningPlugin;
+    /** @var CommandConfigData[] label => data */
+    protected array $dataMap;
 
-    /** @var CommandConfigData[] name => command config data */
-    protected $dataMap;
-
-    public function __construct(PluginBase $owningPlugin){
-        parent::__construct("{$owningPlugin->getDataFolder()}command.yml", self::YAML);
-        $this->owningPlugin = $owningPlugin;
+    /** @throws CommandConfigException */
+    public function __construct(protected Plugin $owningPlugin){
+        parent::__construct($owningPlugin->getDataFolder() . "command.yml", self::YAML);
         $this->dataMap = CommandConfigData::parse($this->getAll());
     }
 
-    /** @return CommandConfigData[] */
+    /** @return CommandConfigData[] label => data */
     public function getDataMap() : array{
         return $this->dataMap;
     }
 
-    public function getData(string $name) : ?CommandConfigData{
-        return $this->dataMap[$name] ?? null;
+    public function getData(string $label) : ?CommandConfigData{
+        return $this->dataMap[$label] ?? null;
     }
 
-    public function getOwningPlugin() : PluginBase{
+    public function getOwningPlugin() : Plugin{
         return $this->owningPlugin;
     }
 }

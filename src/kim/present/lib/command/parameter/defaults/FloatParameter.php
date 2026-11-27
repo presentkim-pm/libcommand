@@ -27,13 +27,11 @@ namespace kim\present\lib\command\parameter\defaults;
 use kim\present\lib\command\parameter\Parameter;
 use pocketmine\command\CommandSender;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
+use function is_numeric;
 
 class FloatParameter extends Parameter{
-    /** @var float|null */
-    protected $min = null;
-
-    /** @var float|null */
-    protected $max = null;
+    protected ?float $min = null;
+    protected ?float $max = null;
 
     public function getType() : int{
         return AvailableCommandsPacket::ARG_TYPE_FLOAT;
@@ -44,44 +42,42 @@ class FloatParameter extends Parameter{
     }
 
     public function getFailureMessage(CommandSender $sender, string $argument) : ?string{
-        return null;
+        return null; //parse() tells the specific reason
     }
 
     public function valid(CommandSender $sender, string $argument) : bool{
         return is_numeric($argument);
     }
 
-    /** @return float|null */
-    public function parse(CommandSender $sender, string $argument){
+    public function parse(CommandSender $sender, string $argument) : mixed{
         if(!is_numeric($argument)){
             $this->sendMessage($sender, "commands.generic.num.invalid", [$argument]);
             return null;
         }
-
         $num = (float) $argument;
         if($this->min !== null && $num < $this->min){
-            $this->sendMessage($sender, "commands.generic.num.tooSmall", [$argument, "$this->min"]);
+            $this->sendMessage($sender, "commands.generic.num.tooSmall", [$argument, (string) $this->min]);
             return null;
         }
-
         if($this->max !== null && $num > $this->max){
-            $this->sendMessage($sender, "commands.generic.num.tooBig", [$argument, "$this->max"]);
+            $this->sendMessage($sender, "commands.generic.num.tooBig", [$argument, (string) $this->max]);
             return null;
         }
-
-        return $num;
+        return $this->convert($num);
     }
 
-    /** @return float|null */
-    public function parseSilent(CommandSender $sender, string $argument){
-        if(!is_numeric($argument))
-            return null;
-
-        $num = (float) $argument;
-        if($this->min !== null && $num < $this->min || $this->max !== null && $num > $this->max){
+    public function parseSilent(CommandSender $sender, string $argument) : float|int|null{
+        if(!is_numeric($argument)){
             return null;
         }
+        $num = (float) $argument;
+        if(($this->min !== null && $num < $this->min) || ($this->max !== null && $num > $this->max)){
+            return null;
+        }
+        return $this->convert($num);
+    }
 
+    protected function convert(float $num) : float|int{
         return $num;
     }
 
@@ -89,7 +85,7 @@ class FloatParameter extends Parameter{
         return $this->min;
     }
 
-    public function setMin(?float $min) : FloatParameter{
+    public function setMin(?float $min) : static{
         $this->min = $min;
         return $this;
     }
@@ -98,7 +94,7 @@ class FloatParameter extends Parameter{
         return $this->max;
     }
 
-    public function setMax(?float $max) : FloatParameter{
+    public function setMax(?float $max) : static{
         $this->max = $max;
         return $this;
     }

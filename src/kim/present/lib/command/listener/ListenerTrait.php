@@ -24,16 +24,14 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command\listener;
 
-use pocketmine\event\Listener;
 use pocketmine\plugin\Plugin;
 
-/**
- * This trait for {@link Listener} interface.
- */
+/** For the listeners of the library: `Listener::register($plugin)` */
 trait ListenerTrait{
     public static function register(Plugin $plugin) : void{
         $plugin->getServer()->getPluginManager()->registerEvents(new self(), $plugin);
     }
 
-    private function __construct(){}
+    private function __construct(){
+    }
 }

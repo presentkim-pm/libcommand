@@ -24,7 +24,6 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command\parameter\defaults;
 
-use pocketmine\command\CommandSender;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
 
 class IntegerParameter extends FloatParameter{
@@ -36,9 +35,7 @@ class IntegerParameter extends FloatParameter{
         return "int";
     }
 
-    /** @return int|null */
-    public function parseSilent(CommandSender $sender, string $argument){
-        $result = parent::parseSilent($sender, $argument);
-        return $result === null ? null : (int) $result;
+    protected function convert(float $num) : float|int{
+        return (int) $num;
     }
 }

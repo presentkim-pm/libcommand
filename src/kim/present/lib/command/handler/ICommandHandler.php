@@ -29,7 +29,9 @@ use pocketmine\command\CommandSender;
 
 interface ICommandHandler{
     /**
-     * @param mixed[] $args name => value
+     * @param array<int|string, mixed> $args the parsed arguments: parameter label => value (and offset => value)
+     *
+     * @return bool false to show the usage of the overload
      */
     public function handle(CommandSender $sender, array $args, Overload $overload) : bool;
 }

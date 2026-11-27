@@ -26,15 +26,12 @@ namespace kim\present\lib\command\parameter\additions;
 
 use kim\present\lib\command\parameter\defaults\StringParameter;
 use pocketmine\block\Block;
-use pocketmine\block\BlockFactory;
 use pocketmine\command\CommandSender;
-use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
+use pocketmine\item\ItemBlock;
+use pocketmine\item\StringToItemParser;
 
+/** A block by its name (`stone`, `minecraft:stone`, ...) */
 class BlockParameter extends StringParameter{
-    public function getType() : int{
-        return AvailableCommandsPacket::ARG_TYPE_INT;
-    }
-
     public function getTypeName() : string{
         return "block";
     }
@@ -43,16 +40,8 @@ class BlockParameter extends StringParameter{
         return "commands.give.block.notFound";
     }
 
-    /** @return Block|null */
-    public function parseSilent(CommandSender $sender, string $argument){
-        try{
-            $v = explode(":", $argument);
-            if(!is_numeric($v[0]) || isset($v[1]) && !is_numeric($v[1]))
-                return null;
-
-            return BlockFactory::get((int) $v[0], (int) ($v[1] ?? 0));
-        }catch(\InvalidArgumentException $e){
-            return null;
-        }
+    public function parseSilent(CommandSender $sender, string $argument) : ?Block{
+        $item = StringToItemParser::getInstance()->parse($argument);
+        return $item instanceof ItemBlock ? $item->getBlock() : null;
     }
 }
