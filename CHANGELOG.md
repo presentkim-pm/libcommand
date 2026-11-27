@@ -1,0 +1,53 @@
+# Changelog
+
+## 3.0.0 (2026-11-27)
+
+The Poggit virion version for PocketMine-MP API 3 / 4 and for the original [pmmp/PocketMine-MP](https://github.com/pmmp/PocketMine-MP) 5.x
+is kept on the [`legacy/pmmp-5.44`](https://github.com/presentkim-pm/libcommand/tree/legacy/pmmp-5.44) branch.
+
+### ⚠️ Breaking changes
+- Rewritten for [axolotl-pm/PocketMine-MP](https://github.com/axolotl-pm/PocketMine-MP) `5.51` (BedrockProtocol 64,
+  Bedrock `1.26.60`) and **PHP 8.4+**. The client side of the library uses the high level
+  `AvailableCommandsPacketAssembler` / `AvailableCommandsPacketDisassembler`, so it does not work with an older protocol.
+- Distributed with Composer (`presentkim/libcommand`) instead of Poggit: `virion.yml` is removed.
+- The dependencies `libtranslator`, `arrayutils`, `stringutils` and `SingletonTrait` are gone:
+  - Messages go through the new `MessageTranslator` interface (`BaseCommand::setTranslator()`, or
+    `MessageTranslatorHolder` with `BaseCommandTrait`) instead of `TranslatorHolder`. The messages of the library are
+    built in, in English (`DefaultMessages`).
+  - `BaseCommand` / `BaseCommandTrait` no longer require the plugin to implement `TranslatorHolder`.
+- Parameters are no longer `CommandParameter` subclasses: `Parameter::toNetwork()` makes the protocol structure.
+  `Enum` is no longer a `CommandEnum`: it has `toNetwork()` and an `isDynamic()` flag (dynamic enums, i.e. the players and
+  the worlds, are sent as soft enums and updated with `UpdateSoftEnumPacket` instead of resending all the commands).
+- `BaseCommand`:
+  - `Command::getLabel()` / `getName()` are the configured name the command is registered with (PocketMine-MP 5 registers a
+    command under its label), the id used for messages and permissions is `getCommandLabel()`.
+  - `getPlugin()` is `getOwningPlugin()` (`PluginOwned`), the constructor takes a `Plugin`.
+  - `getMessage(string $id, array $params = [], ?CommandSender $sender = null)` (the sender used to be first) and the new
+    `findMessage()` (null instead of the id when the message is unknown). `sendMessage($sender, $id, $params)` is unchanged.
+  - `asOverloadsArray()` is `toNetworkOverloads()`. `execute()` returns `void`.
+- `Overload`: `addParamater()` is `addParameter()` (the old name is a deprecated alias), `parse()` has a `$silent` argument.
+- Permissions: `Permission::setDefault()` does not exist in PocketMine-MP 5, so the default of `<label>.cmd` and of the
+  subcommands comes from the `permission` of `command.yml` (`true`, `false`, `op`, `notop`), applied like `plugin.yml` does.
+  The permission of a subcommand is `<label>.cmd.<subcommand label>` (it used the configurable *name* before).
+- Renamed: `ClousreConstraint` -> `ClosureConstraint`, `AvaliableCommandListener` -> `AvailableCommandsListener`,
+  `Enum::PLAYERS_INCLUE_OFFLINE` -> `Enum::PLAYERS_INCLUDE_OFFLINE`, `CommandConfigData::getChildrens()` / `getChildren(name)` ->
+  `getChildren()` / `getChild(label)`.
+- `ItemParameter` / `BlockParameter` parse names with `StringToItemParser` (there are no numeric ids any more) and return an
+  `Item` / `Block`. `WorldParameter` is an enum parameter now and returns the `World`.
+
+### ✨ Features
+- `ConstParameter` takes aliases, and the aliases of a subcommand are shown to the client.
+- Unit tests of the parsing, the overloads, the commands and the `AvailableCommandsPacket` rewriting.
+
+### 🐛 Fixes
+- Aliases of a subcommand (`NamedOverload`) were rejected when the arguments were parsed.
+- When no overload fit, the first overload that failed decided, even if a later one fit. The first overload that fits is run now.
+- `TextParameter` / `Vector3Parameter` lengths were applied after the required length of the overload was computed.
+- An optional parameter after the omitted one did not get its default. The check for an omitted argument treated `"0"` as empty.
+- `EnumParameter` with `exact = false` selected the longest name that the *argument starts with*; it selects the shortest name that
+  starts with the argument.
+- `JsonParameter::valid()` / `PlayerParameter::valid()` returned an int / always true; `Vector3Parameter` did not accept a lone `~`.
+
+### 🗑️ Removed
+- The fallback to the server language for unknown messages: a message is the translator's, then the built-in English one,
+  then the id itself.
