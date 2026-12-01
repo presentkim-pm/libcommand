@@ -25,6 +25,7 @@ declare(strict_types=1);
 namespace kim\present\lib\command\listener;
 
 use pocketmine\plugin\Plugin;
+use pocketmine\Server;
 
 /** For the listeners of the library: `Listener::register($plugin)` */
 trait ListenerTrait{
@@ -34,7 +35,7 @@ trait ListenerTrait{
 
     /** Registers the events of the listener to the plugin, whatever `register()` does */
     public static function registerEvents(Plugin $plugin) : void{
-        $plugin->getServer()->getPluginManager()->registerEvents(new self(), $plugin);
+        Server::getInstance()->getPluginManager()->registerEvents(new self(), $plugin);
     }
 
     private function __construct(){
