@@ -55,6 +55,11 @@ final class CompletionRegistry{
         return self::$instance ??= new self();
     }
 
+    /** Replaces the registry the library uses (null: a new one is made when needed), for tests */
+    public static function setInstance(?self $instance) : void{
+        self::$instance = $instance;
+    }
+
     /** @var array<int, array{int, int, CompletionBackend}> spl_object_id => [priority, order, backend] */
     private array $backends = [];
 
@@ -68,10 +73,15 @@ final class CompletionRegistry{
 
     private ?Plugin $enumListenerOwner = null;
 
+    /** @var \Closure(Plugin) : void */
+    private \Closure $enumListenerRegistrar;
+
     /** @var array<int, BaseCommand> spl_object_id => the registered commands, to hand them to the next backend */
     private array $commands = [];
 
-    public function __construct(){
+    /** @param (\Closure(Plugin) : void)|null $enumListenerRegistrar registers the {@link EnumUpdateListener} to the plugin */
+    public function __construct(?\Closure $enumListenerRegistrar = null){
+        $this->enumListenerRegistrar = $enumListenerRegistrar ?? EnumUpdateListener::registerEvents(...);
         $this->default = new PacketMergeBackend();
         $this->addBackend(new EasyCommandAutofillBackend(), self::PRIORITY_EASY_COMMAND_AUTOFILL);
         $this->addBackend($this->default, self::PRIORITY_PACKET_MERGE);
@@ -116,13 +126,14 @@ final class CompletionRegistry{
         $this->activator = $plugin;
         if($this->enumListenerOwner === null || !$this->enumListenerOwner->isEnabled()){
             $this->enumListenerOwner = $plugin;
-            EnumUpdateListener::registerEvents($plugin);
+            ($this->enumListenerRegistrar)($plugin);
         }
 
         if($this->active === null || !$this->active->isAvailable()){
-            $this->switchTo($this->findAvailable());
+            $this->switchTo($this->findAvailable()); //activates it
+        }else{
+            $this->dispatch(static fn(CompletionBackend $backend) => $backend->activate($plugin));
         }
-        $this->dispatch(static fn(CompletionBackend $backend) => $backend->activate($plugin));
         return $this->active ?? throw new \LogicException("No completion backend is available");
     }
 
