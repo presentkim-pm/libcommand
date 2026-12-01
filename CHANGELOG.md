@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.1.0 (2026-12-01)
 
 ### ✨ Features
 - Autocompletion never conflicts with other plugins or libraries:
