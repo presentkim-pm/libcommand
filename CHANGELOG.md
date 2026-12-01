@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### ✨ Features
+- Autocompletion never conflicts with other plugins or libraries:
+  - The overloads of the `BaseCommand`s are **merged** into the `AvailableCommandsPacket`: only the placeholder overload of the
+    server is dropped, the overloads put there by others (plugins, CortexPE/Commando based plugins, other shaded copies of this
+    library) are kept, and the ones that are there already are not added again. Merging is idempotent and does not depend on
+    the order. A hard enum whose name is used by a different enum is renamed (`<name>#<hash of the values>`).
+  - `CompletionBackend` / `CompletionRegistry`: the backend that tells the clients the parameters is picked by priority when the
+    library is activated (`CompletionRegistry::getInstance()->activate($plugin)`), and plugins can add their own with
+    `addBackend()`. `AvailableCommandsListener::register()` / `EnumUpdateListener::register()` activate it too.
+  - `PacketMergeBackend` (default) and `EasyCommandAutofillBackend` (priority 100, used when the plugin EasyCommandAutofill
+    is enabled and usable; falls back to `PacketMergeBackend` if it fails).
+- `ClosureMessageTranslator` makes a `MessageTranslator` of a closure, e.g. to use libmultilingual in one line.
+- The description of a command in the packet is translated for the player (`commands.<label>.description`) if the translator
+  knows it and nobody changed the description.
+
+### 🐛 Fixes
+- The listeners are registered without `Plugin::getServer()`, which the `Plugin` interface does not have.
+
+### 📝 Documentation
+- README: merging with other plugins, backends, EasyCommandAutofill, and `ClosureMessageTranslator` with libmultilingual.
+
 ## 3.0.0 (2026-11-27)
 
 The Poggit virion version for PocketMine-MP API 3 / 4 and for the original [pmmp/PocketMine-MP](https://github.com/pmmp/PocketMine-MP) 5.x

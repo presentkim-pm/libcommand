@@ -49,6 +49,70 @@
 
 ---
 
+### 자동 완성
+
+#### 다른 플러그인과 병합
+
+서버는 모든 명령어를 자리표시용 오버로드 하나(`args`라는 선택적 원문 텍스트)와 함께 보냅니다. libcommand는 오버로드를 **덮어쓰지
+않습니다**. 패킷 안의 `BaseCommand`마다
+
+- 그 자리표시용 오버로드만 지우고, 나머지 오버로드는 그대로 둡니다 (다른 플러그인이나
+  [CortexPE/Commando](https://github.com/CortexPE/Commando) 기반 플러그인이 넣은 것도 유지됩니다).
+- 아직 없는 오버로드만 추가합니다 (매개변수의 이름, 타입, 플래그, 선택 여부, 접미사, 열거형 이름과 값이 같으면 같은 것으로 봅니다.
+  체이닝 플래그는 그대로 유지합니다).
+- `BaseCommand`가 아닌 명령어는 건드리지 않습니다.
+
+두 번 병합하거나 순서가 바뀌어도 결과 패킷은 같습니다. 플러그인마다 라이브러리 복사본이 따로 들어 있어 같은 패킷을 각자 고쳐도
+문제가 없습니다. CortexPE/Commando와 그 포크는 각 플러그인에 shading되는 virion이라 플러그인으로 감지할 수 없으므로, 이 병합으로 함께
+동작합니다.
+
+클라이언트는 고정 열거형(hard enum)을 이름으로 구분합니다. 같은 이름을 값이 다른 열거형이 쓰고 있으면 libcommand의 열거형은
+`<이름>#<값의 해시>`로 바뀝니다. 동적(soft) 열거형은 이름으로 값을 갱신하므로 이름을 바꾸지 않습니다. 직접 만드는 열거형은 플러그인 접두사
+등으로 겹치지 않는 이름을 쓰세요.
+
+#### 백엔드
+
+`CompletionRegistry::getInstance()->activate($plugin)`은 사용 가능한 `CompletionBackend` 중 우선순위가 가장 높은 것을 처음 한 번
+고릅니다. `AvailableCommandsListener::register()`와 `EnumUpdateListener::register()`도 같은 일을 하므로 기존 코드는 그대로 동작합니다.
+
+| 백엔드 | 우선순위 | 사용 조건 |
+|--------|--------:|-----------|
+| `EasyCommandAutofillBackend` | 100 | [EasyCommandAutofill](https://github.com/jasonw4331/EasyCommandAutofill) 플러그인이 켜져 있고 이 프로토콜에서 동작할 때 |
+| `PacketMergeBackend` | 0 | 항상 (기본값: 위의 병합, 동적 열거형은 `UpdateSoftEnumPacket`) |
+
+EasyCommandAutofill은 명령어 목록 전체를 직접 다시 만들기 때문에, 이 백엔드에서는 libcommand가 명령어를 그 플러그인에 넘기고
+(`addManualOverride()`, `addSoftEnum()` 등) 패킷은 고치지 않습니다. 플러그인 이름과 메서드로만 접근하므로 클래스 의존성은 없습니다.
+맞지 않거나(axolotl-pm 프로토콜에 없는 클래스를 쓰는 옛 버전) 호출이 실패하면 debug 로그를 한 번 남기고 `PacketMergeBackend`를
+씁니다. 이 플러그인은 모든 플레이어에게 같은 데이터를 보내므로 명령어 설명을 플레이어별로 번역할 수 없고, 한 번 넘긴 명령어를 뺄 수도
+없습니다.
+
+직접 만든 백엔드는 `CompletionBackend`를 구현해 라이브러리를 활성화하기 전에 우선순위와 함께 등록합니다.
+
+```php
+$registry = CompletionRegistry::getInstance();
+$registry->addBackend(new MyBackend(), 50); // 높을수록 먼저, isAvailable()일 때만 사용
+$registry->activate($this);
+```
+
+실행 중 실패한 백엔드는 `isAvailable()`이 `false`를 반환하고, 다음 백엔드가 이어받습니다 (등록된 명령어도 넘겨줍니다).
+
+#### 설명 번역
+
+`ClosureMessageTranslator`는 클로저로 `MessageTranslator`를 만듭니다. 번역기가 플레이어에게 `commands.<label>.description`을 알고
+있고 패킷의 설명을 다른 곳에서 바꾸지 않았다면, 클라이언트는 번역된 설명을 받습니다 (한 명에게 보내는 패킷만 해당).
+[libmultilingual](https://github.com/presentkim-pm/libmultilingual)과 함께 쓰면 다음과 같습니다.
+
+```php
+$this->getBaseCommand()->setTranslator(new ClosureMessageTranslator(
+    fn(string $id, array $params, ?CommandSender $sender) : ?string => $this->translator->hasKey($id, $sender instanceof Player ? $sender->getLocale() : null)
+        ? $this->translator->translate($id, $params, $sender instanceof Player ? $sender->getLocale() : null) : null
+));
+```
+
+(`MessageTranslatorHolder`의 `getMessageTranslator()`에서 반환해도 됩니다)
+
+---
+
 ### 라이센스
 
 이 프로젝트는 **MIT License** 라이센스 조건에 따라 라이센스가 부여됩니다. 자세한 내용은 [LICENSE][license-url]를 확인하세요.

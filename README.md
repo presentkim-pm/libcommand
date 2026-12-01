@@ -65,8 +65,7 @@
 ```php
 use kim\present\lib\command\BaseCommandTrait;
 use kim\present\lib\command\constraint\InGameConstraint;
-use kim\present\lib\command\listener\AvailableCommandsListener;
-use kim\present\lib\command\listener\EnumUpdateListener;
+use kim\present\lib\command\completion\CompletionRegistry;
 use kim\present\lib\command\overload\NamedOverload;
 use kim\present\lib\command\overload\Overload;
 use kim\present\lib\command\parameter\defaults\PlayerParameter;
@@ -80,8 +79,7 @@ final class Main extends PluginBase{
     use BaseCommandTrait; // reads plugin_data/<Plugin>/command.yml, see resources-example/
 
     protected function onEnable() : void{
-        AvailableCommandsListener::register($this); // autocompletion in the clients
-        EnumUpdateListener::register($this);        // keeps the player / world lists up to date
+        CompletionRegistry::getInstance()->activate($this); // autocompletion in the clients, and the player / world lists
 
         $command = $this->getBaseCommand()->addConstraint(new InGameConstraint());
 
@@ -135,6 +133,73 @@ The messages of the library (`commands.generic.*`) are built in, in English. To 
 commands (`commands.<label>.description`, `commands.<label>.<subcommand>.name`,
 `commands.<label>.<subcommand>.parameter.<parameter>`, ...), implement `MessageTranslator` and give it to the command
 (`$command->setTranslator()`), or implement `MessageTranslatorHolder` in your plugin class when you use `BaseCommandTrait`.
+
+---
+
+### Autocompletion
+
+#### Merging with other plugins
+
+The server sends every command with one placeholder overload (an optional raw text named `args`). libcommand does **not**
+overwrite the overloads of the commands; for each of its `BaseCommand`s in the `AvailableCommandsPacket` it
+
+- drops only that placeholder and keeps every other overload (e.g. the ones another plugin or a
+  [CortexPE/Commando](https://github.com/CortexPE/Commando)-based plugin put there),
+- adds its overloads that are not in the command yet (same parameters: name, type, flags, optional flag, postfix, enum name
+  and values; the chaining flag is kept),
+- leaves the commands that are not `BaseCommand`s untouched.
+
+Merging twice, or in any order, gives the same packet, so it is fine that every plugin has its own shaded copy of the library
+and each copy rewrites the same packet. CortexPE/Commando and its forks are virions shaded into each plugin, not plugins you
+can detect, so this merge is how libcommand lives with them.
+
+The client identifies a hard enum by its name. If the name is used by another enum with different values, the enum of
+libcommand is renamed to `<name>#<hash of the values>`. The names of dynamic (soft) enums are not renamed, because the updates
+of their values are sent by name: give your own enums unique names (e.g. a prefix of your plugin).
+
+#### Backends
+
+`CompletionRegistry::activate($plugin)` picks, once, the available `CompletionBackend` with the highest priority.
+`AvailableCommandsListener::register()` and `EnumUpdateListener::register()` do the same, so old code keeps working.
+
+| Backend | Priority | Used when |
+|---------|---------:|-----------|
+| `EasyCommandAutofillBackend` | 100 | the plugin [EasyCommandAutofill](https://github.com/jasonw4331/EasyCommandAutofill) is enabled and works with this protocol |
+| `PacketMergeBackend` | 0 | always (the default: the merge above and `UpdateSoftEnumPacket` for the dynamic enums) |
+
+With EasyCommandAutofill, that plugin rebuilds the whole command list itself, so libcommand gives it the commands
+(`addManualOverride()`, `addSoftEnum()`, ...) and does not rewrite the packets. It is reached by its name and methods only,
+there is no dependency on its classes. If it does not fit (an old version that uses classes the protocol of axolotl-pm
+does not have) or a call fails, libcommand logs once at debug level and uses `PacketMergeBackend`. Through that plugin the
+data is the same for every player, so the description of the commands is not translated per player, and a command can not
+be removed from it.
+
+To add your own backend implement `CompletionBackend` and register it with a priority before the library is activated:
+
+```php
+$registry = CompletionRegistry::getInstance();
+$registry->addBackend(new MyBackend(), 50); // higher is preferred, used if isAvailable()
+$registry->activate($this);
+```
+
+A backend that fails at runtime starts to return `false` from `isAvailable()`, and the next backend takes over (the
+registered commands are handed to it).
+
+#### Translated descriptions
+
+`ClosureMessageTranslator` makes a `MessageTranslator` of a closure. When the translator knows
+`commands.<label>.description` for a player, and nobody changed the description of the command in the packet, the client
+gets the translated description (for a packet that is sent to a single player). With
+[libmultilingual](https://github.com/presentkim-pm/libmultilingual):
+
+```php
+$this->getBaseCommand()->setTranslator(new ClosureMessageTranslator(
+    fn(string $id, array $params, ?CommandSender $sender) : ?string => $this->translator->hasKey($id, $sender instanceof Player ? $sender->getLocale() : null)
+        ? $this->translator->translate($id, $params, $sender instanceof Player ? $sender->getLocale() : null) : null
+));
+```
+
+(or return it from `getMessageTranslator()` of `MessageTranslatorHolder`)
 
 ---
 
