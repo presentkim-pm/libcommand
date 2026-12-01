@@ -38,6 +38,7 @@ use pocketmine\plugin\Plugin;
 use pocketmine\Server;
 use function array_values;
 use function count;
+use function is_string;
 
 /**
  * The server tells the clients that every command takes a raw text. This replaces that placeholder, for the
@@ -83,7 +84,9 @@ class AvailableCommandsListener implements Listener{
     }
 
     /**
-     * Merges the overloads of the {@link BaseCommand}s into the packet, see {@link OverloadMerger}.
+     * Merges the overloads of the {@link BaseCommand}s into the packet, see {@link OverloadMerger}. If the translator of
+     * a command knows `commands.<label>.description` for the sender, and the packet still has the description of the
+     * command (nobody changed it), the translated description is put.
      *
      * @param \Closure(string) : ?Command $lookup finds the command by the name in the packet
      *
@@ -101,6 +104,15 @@ class AvailableCommandsListener implements Listener{
             }
 
             $modified = $merger->merge($commandData, $command->toNetworkOverloads($sender)) || $modified;
+
+            $description = $command->getDescription();
+            if($sender !== null && is_string($description) && $commandData->description === $description){
+                $translated = $command->findMessage("commands.{$command->getCommandLabel()}.description", [], $sender);
+                if($translated !== null && $translated !== $description){
+                    $commandData->description = $translated;
+                    $modified = true;
+                }
+            }
         }
         if(!$modified){
             return null;
