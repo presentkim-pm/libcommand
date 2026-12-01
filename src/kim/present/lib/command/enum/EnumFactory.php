@@ -24,7 +24,7 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command\enum;
 
-use pocketmine\network\mcpe\protocol\UpdateSoftEnumPacket;
+use kim\present\lib\command\completion\CompletionRegistry;
 use pocketmine\player\Player;
 use pocketmine\Server;
 use pocketmine\world\World;
@@ -95,14 +95,8 @@ class EnumFactory{
         return $this->enums[$name];
     }
 
-    /** Sends the new values of a dynamic enum to all the players */
+    /** Sends the new values of a dynamic enum to the players, with the completion backend in use */
     private static function syncSoftEnum(Enum $enum) : void{
-        $server = Server::getInstance();
-        $packet = UpdateSoftEnumPacket::create($enum->getName(), $enum->getValues(), UpdateSoftEnumPacket::TYPE_SET);
-        foreach($server->getOnlinePlayers() as $player){
-            if($player->isConnected()){
-                $player->getNetworkSession()->sendDataPacket($packet);
-            }
-        }
+        CompletionRegistry::getInstance()->onEnumUpdate($enum);
     }
 }

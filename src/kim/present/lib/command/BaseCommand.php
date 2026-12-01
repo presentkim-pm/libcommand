@@ -24,6 +24,7 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command;
 
+use kim\present\lib\command\completion\CompletionRegistry;
 use kim\present\lib\command\config\CommandConfigData;
 use kim\present\lib\command\config\PermissionDefaults;
 use kim\present\lib\command\constraint\Constraint;
@@ -32,6 +33,7 @@ use kim\present\lib\command\overload\Overload;
 use kim\present\lib\command\translator\DefaultMessages;
 use kim\present\lib\command\translator\MessageTranslator;
 use pocketmine\command\Command;
+use pocketmine\command\CommandMap;
 use pocketmine\command\CommandSender;
 use pocketmine\network\mcpe\protocol\types\command\CommandOverload;
 use pocketmine\permission\PermissionManager;
@@ -135,6 +137,22 @@ class BaseCommand extends Command implements PluginOwned{
         $sender->sendMessage($this->getUsageMessage($sender, $commandLabel));
     }
 
+    public function register(CommandMap $commandMap) : bool{
+        $registered = parent::register($commandMap);
+        if($registered){
+            CompletionRegistry::getInstance()->registerCommand($this);
+        }
+        return $registered;
+    }
+
+    public function unregister(CommandMap $commandMap) : bool{
+        $unregistered = parent::unregister($commandMap);
+        if($unregistered){
+            CompletionRegistry::getInstance()->unregisterCommand($this);
+        }
+        return $unregistered;
+    }
+
     /** The usage of the command: `/<name> <overload>` for a single overload, otherwise `/<name> <overload | overload>` */
     public function getUsage() : string{
         return $this->buildUsage(null, $this->getName());
@@ -212,6 +230,9 @@ class BaseCommand extends Command implements PluginOwned{
                 $overload->setAliases($childData->getAliases());
             }
             $this->recalculatePermission($overload->getPermission(), $childData?->getPermission() ?? $this->getConfigData()->getPermission());
+        }
+        if($this->isRegistered()){
+            CompletionRegistry::getInstance()->refreshCommand($this); //the clients know the older overloads
         }
         return $this;
     }

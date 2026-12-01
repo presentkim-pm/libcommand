@@ -91,9 +91,7 @@ final class AvailableCommandsListenerTest extends CommandTestCase{
 
         $first = AvailableCommandsListener::rewrite($this->serverPacket("example"), $lookup);
         self::assertNotNull($first);
-        $second = AvailableCommandsListener::rewrite($first, $lookup);
-        self::assertNotNull($second);
-        self::assertEquals($first->commandData, $second->commandData);
-        self::assertEquals($first->enums, $second->enums);
+        //nothing is left to merge
+        self::assertNull(AvailableCommandsListener::rewrite($first, $lookup));
     }
 }

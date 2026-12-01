@@ -24,6 +24,7 @@ declare(strict_types=1);
 
 namespace kim\present\lib\command\listener;
 
+use kim\present\lib\command\completion\CompletionRegistry;
 use kim\present\lib\command\enum\Enum;
 use kim\present\lib\command\enum\EnumFactory;
 use pocketmine\event\Listener;
@@ -31,11 +32,20 @@ use pocketmine\event\player\PlayerJoinEvent;
 use pocketmine\event\player\PlayerQuitEvent;
 use pocketmine\event\world\WorldLoadEvent;
 use pocketmine\event\world\WorldUnloadEvent;
+use pocketmine\plugin\Plugin;
 use function strtolower;
 
-/** Keeps the builtin enums (online players, all players, worlds) up to date */
+/**
+ * Keeps the builtin enums (online players, all players, worlds) up to date. The clients get the changes from the
+ * {@link CompletionRegistry}'s backend.
+ */
 class EnumUpdateListener implements Listener{
     use ListenerTrait;
+
+    /** Same as {@link AvailableCommandsListener::register()}: activates the library, which registers this listener too */
+    public static function register(Plugin $plugin) : void{
+        CompletionRegistry::getInstance()->activate($plugin);
+    }
 
     /** @priority MONITOR */
     public function onPlayerJoin(PlayerJoinEvent $event) : void{

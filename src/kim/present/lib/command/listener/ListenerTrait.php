@@ -29,6 +29,11 @@ use pocketmine\plugin\Plugin;
 /** For the listeners of the library: `Listener::register($plugin)` */
 trait ListenerTrait{
     public static function register(Plugin $plugin) : void{
+        self::registerEvents($plugin);
+    }
+
+    /** Registers the events of the listener to the plugin, whatever `register()` does */
+    public static function registerEvents(Plugin $plugin) : void{
         $plugin->getServer()->getPluginManager()->registerEvents(new self(), $plugin);
     }
 

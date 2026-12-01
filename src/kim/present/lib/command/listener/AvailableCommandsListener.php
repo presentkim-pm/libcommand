@@ -25,6 +25,8 @@ declare(strict_types=1);
 namespace kim\present\lib\command\listener;
 
 use kim\present\lib\command\BaseCommand;
+use kim\present\lib\command\completion\CompletionRegistry;
+use kim\present\lib\command\completion\OverloadMerger;
 use pocketmine\command\Command;
 use pocketmine\command\CommandSender;
 use pocketmine\event\Listener;
@@ -32,16 +34,28 @@ use pocketmine\event\server\DataPacketSendEvent;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
 use pocketmine\network\mcpe\protocol\serializer\AvailableCommandsPacketAssembler;
 use pocketmine\network\mcpe\protocol\serializer\AvailableCommandsPacketDisassembler;
+use pocketmine\plugin\Plugin;
 use pocketmine\Server;
 use function array_values;
 use function count;
 
 /**
- * The server tells the clients that every command takes a raw text. This replaces that, for the {@link BaseCommand}s,
- * with their overloads, so the clients can autocomplete the parameters.
+ * The server tells the clients that every command takes a raw text. This replaces that placeholder, for the
+ * {@link BaseCommand}s, with their overloads, so the clients can autocomplete the parameters.
+ *
+ * The overloads are merged into the packet ({@link OverloadMerger}), not overwritten: the overloads that other plugins or
+ * libraries put there are kept, and running this listener more than once (every plugin has its own copy of the library)
+ * gives the same packet.
+ *
+ * It is registered by the {@link CompletionRegistry} when its backend is the default one ({@link PacketMergeBackend}).
  */
 class AvailableCommandsListener implements Listener{
     use ListenerTrait;
+
+    /** Activates the library, see {@link CompletionRegistry::activate()}: the backend registers this listener when it needs it */
+    public static function register(Plugin $plugin) : void{
+        CompletionRegistry::getInstance()->activate($plugin);
+    }
 
     /** @priority HIGHEST */
     public function onDataPacketSend(DataPacketSendEvent $event) : void{
@@ -69,21 +83,24 @@ class AvailableCommandsListener implements Listener{
     }
 
     /**
-     * Replaces the overloads of the {@link BaseCommand}s in the packet.
+     * Merges the overloads of the {@link BaseCommand}s into the packet, see {@link OverloadMerger}.
      *
      * @param \Closure(string) : ?Command $lookup finds the command by the name in the packet
      *
-     * @return AvailableCommandsPacket|null the new packet, null if no command of the packet is a BaseCommand
+     * @return AvailableCommandsPacket|null the new packet, null if nothing is changed (no BaseCommand in the packet, or
+     *                                      the packet has everything already)
      */
     public static function rewrite(AvailableCommandsPacket $packet, \Closure $lookup, ?CommandSender $sender = null) : ?AvailableCommandsPacket{
         $data = AvailableCommandsPacketDisassembler::disassemble($packet);
+        $merger = new OverloadMerger($data);
         $modified = false;
         foreach($data->commandData as $commandData){
             $command = $lookup($commandData->name);
-            if($command instanceof BaseCommand){
-                $commandData->overloads = $command->toNetworkOverloads($sender);
-                $modified = true;
+            if(!$command instanceof BaseCommand){
+                continue;
             }
+
+            $modified = $merger->merge($commandData, $command->toNetworkOverloads($sender)) || $modified;
         }
         if(!$modified){
             return null;
