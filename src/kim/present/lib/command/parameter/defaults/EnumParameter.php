@@ -55,7 +55,11 @@ class EnumParameter extends Parameter{
         if(count($this->enum->getValues()) === 1){
             return $this->enum->getValues()[0];
         }
-        $name = $this->getTranslatedName($overload, $sender) . ": " . $this->enum->getName();
+        $name = $this->getTranslatedName($overload, $sender);
+        $display = $this->getTranslatedDisplayName($overload, $sender);
+        if($display !== $name){
+            $name .= ": " . $display;
+        }
         return $this->isOptional() ? "[$name]" : "<$name>";
     }
 

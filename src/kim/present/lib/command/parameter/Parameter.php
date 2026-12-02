@@ -49,6 +49,9 @@ abstract class Parameter{
 
     protected ?string $postfix = null;
 
+    /** @var string|null the name shown in the usage instead of the internal one (a literal or a translation key) */
+    protected ?string $displayName = null;
+
     protected int $flags = 0;
 
     public function __construct(
@@ -132,6 +135,29 @@ abstract class Parameter{
     public function setPostfix(?string $postfix) : static{
         $this->postfix = $postfix;
         return $this;
+    }
+
+    /** @return string|null the display name that is set: a literal or a translation key, null for the name of the parameter */
+    public function getDisplayName() : ?string{
+        return $this->displayName;
+    }
+
+    /**
+     * Sets the name that the usage shows for the value (e.g. for the enum of an {@link defaults\EnumParameter}) instead of the
+     * internal name, which stays unique in the packet for the client. It can be a translation key: when the translator of the
+     * command knows the id for the sender, the translation is shown, otherwise the text itself.
+     */
+    public function setDisplayName(?string $displayName) : static{
+        $this->displayName = $displayName;
+        return $this;
+    }
+
+    /** The display name for the sender: the translation if the display name is a known key, the display name, or the translated name of the parameter */
+    public function getTranslatedDisplayName(Overload $overload, ?CommandSender $sender = null) : string{
+        if($this->displayName === null){
+            return $this->getTranslatedName($overload, $sender);
+        }
+        return $overload->getBaseCommand()->findMessage($this->displayName, [], $sender) ?? $this->displayName;
     }
 
     public function getLength() : int{
