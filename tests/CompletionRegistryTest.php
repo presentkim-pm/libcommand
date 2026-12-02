@@ -50,7 +50,7 @@ final class FakeBackend implements CompletionBackend{
 
 final class CompletionRegistryTest extends CommandTestCase{
     private function createPlugin() : Plugin{
-        $plugin = $this->createStub(Plugin::class);
+        $plugin = self::createStub(Plugin::class);
         $plugin->method("isEnabled")->willReturn(true);
         return $plugin;
     }
@@ -144,7 +144,7 @@ final class CompletionRegistryTest extends CommandTestCase{
         CompletionRegistry::setInstance($registry);
         try{
             $command = $this->createCommand("example");
-            $map = $this->createStub(CommandMap::class);
+            $map = self::createStub(CommandMap::class);
             $command->register($map);
             $command->unregister($map);
             self::assertSame(["activate", "register:example", "unregister:example"], $backend->calls);

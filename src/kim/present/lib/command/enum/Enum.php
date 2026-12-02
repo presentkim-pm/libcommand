@@ -75,13 +75,13 @@ class Enum{
     /**
      * The values the client sees, the ones with a space are quoted.
      *
-     * @return string[]
+     * @return list<string>
      */
     public function getValues() : array{
-        return array_map(
+        return array_values(array_map(
             static fn(string $name) : string => str_contains($name, " ") ? "\"$name\"" : $name,
             array_keys($this->values)
-        );
+        ));
     }
 
     /** @return array<string, mixed> name => value */

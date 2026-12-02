@@ -31,6 +31,10 @@ interface Constraint{
     /** @param string[] $args */
     public function test(CommandSender $sender, BaseCommand $command, array $args) : bool;
 
-    /** Called after {@link test()} failed, tells the sender why */
+    /**
+     * Called after {@link test()} failed, tells the sender why
+     *
+     * @param string[] $args
+     */
     public function onFailure(CommandSender $sender, BaseCommand $command, array $args) : void;
 }

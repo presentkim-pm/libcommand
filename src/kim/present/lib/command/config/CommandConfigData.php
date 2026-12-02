@@ -38,7 +38,7 @@ class CommandConfigData{
     /** One of the {@link PermissionParser}::DEFAULT_* values */
     protected string $permission = PermissionParser::DEFAULT_OP;
 
-    /** @var string[] */
+    /** @var list<string> */
     protected array $aliases = [];
 
     /** @var CommandConfigData[] */
@@ -106,7 +106,7 @@ class CommandConfigData{
         return $this->permission;
     }
 
-    /** @return string[] */
+    /** @return list<string> */
     public function getAliases() : array{
         return $this->aliases;
     }

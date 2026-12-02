@@ -30,6 +30,7 @@ use kim\present\lib\command\overload\Overload;
 use kim\present\lib\command\traits\LabelHolderTrait;
 use pocketmine\command\CommandSender;
 use pocketmine\network\mcpe\protocol\types\command\CommandParameter;
+use pocketmine\network\mcpe\protocol\types\command\CommandSoftEnum;
 use function explode;
 
 /**
@@ -227,7 +228,7 @@ abstract class Parameter{
     public function toNetwork() : CommandParameter{
         if($this->enum !== null){
             $network = $this->enum->toNetwork();
-            return $this->enum->isDynamic()
+            return $network instanceof CommandSoftEnum
                 ? CommandParameter::softEnum($this->name, $network, $this->flags, $this->optional)
                 : CommandParameter::enum($this->name, $network, $this->flags, $this->optional);
         }

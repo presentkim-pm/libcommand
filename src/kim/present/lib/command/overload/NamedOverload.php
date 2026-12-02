@@ -110,6 +110,7 @@ class NamedOverload extends Overload{
         return false;
     }
 
+    /** @param string[] $args */
     public function valid(CommandSender $sender, array $args) : bool{
         return $this->testName($args[0] ?? null);
     }

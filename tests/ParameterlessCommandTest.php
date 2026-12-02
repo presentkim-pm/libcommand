@@ -9,6 +9,7 @@ use kim\present\lib\command\overload\Overload;
 use kim\present\lib\command\translator\ClosureMessageTranslator;
 use pocketmine\command\Command;
 use pocketmine\command\CommandSender;
+use pocketmine\lang\Translatable;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
 use pocketmine\network\mcpe\protocol\serializer\AvailableCommandsPacketAssembler;
 use pocketmine\network\mcpe\protocol\serializer\AvailableCommandsPacketDisassembler;
@@ -34,6 +35,11 @@ final class ParameterlessCommandTest extends CommandTestCase{
         )], [], []);
     }
 
+    private function descriptionOf(Command $command) : string{
+        $description = $command->getDescription();
+        return $description instanceof Translatable ? $description->getText() : $description;
+    }
+
     private function command() : \kim\present\lib\command\BaseCommand{
         $command = $this->createCommand("reload");
         $command->setTranslator(new ClosureMessageTranslator(
@@ -55,7 +61,7 @@ final class ParameterlessCommandTest extends CommandTestCase{
         $command = $this->command();
         $lookup = static fn(string $name) : ?Command => $name === "reload" ? $command : null;
 
-        $rewritten = AvailableCommandsListener::rewrite($this->packet($command->getDescription()), $lookup, $this->createSender($this->ignored));
+        $rewritten = AvailableCommandsListener::rewrite($this->packet($this->descriptionOf($command)), $lookup, $this->createSender($this->ignored));
         self::assertNotNull($rewritten);
         $data = AvailableCommandsPacketDisassembler::disassemble($rewritten)->commandData[0];
         self::assertSame("설정을 다시 읽습니다", $data->description);
@@ -70,8 +76,8 @@ final class ParameterlessCommandTest extends CommandTestCase{
         $command->setTranslator(new ClosureMessageTranslator(
             static fn(string $id) : ?string => $id === "commands.reload.description" ? "다시 읽기" : null
         ));
-        $lookup = static fn(string $name) : ?Command => $command;
-        $rewritten = AvailableCommandsListener::rewrite($this->packet($command->getDescription()), $lookup, $this->createSender($this->ignored));
+        $lookup = static fn(string $name) : Command => $command;
+        $rewritten = AvailableCommandsListener::rewrite($this->packet($this->descriptionOf($command)), $lookup, $this->createSender($this->ignored));
         self::assertNotNull($rewritten);
         $data = AvailableCommandsPacketDisassembler::disassemble($rewritten)->commandData[0];
         self::assertSame("다시 읽기", $data->description);

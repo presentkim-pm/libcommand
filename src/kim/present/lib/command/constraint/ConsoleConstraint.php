@@ -33,6 +33,7 @@ class ConsoleConstraint implements Constraint{
         return $sender instanceof ConsoleCommandSender;
     }
 
+    /** @param string[] $args */
     public function onFailure(CommandSender $sender, BaseCommand $command, array $args) : void{
         $command->sendMessage($sender, "commands.generic.onlyConsole");
     }

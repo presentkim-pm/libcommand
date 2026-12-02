@@ -48,7 +48,7 @@ final class AvailableCommandsListenerTest extends CommandTestCase{
         $command->addOverload((new NamedOverload($command, "move"))->addParameter(new IntegerParameter("steps", true)));
         $command->addOverload((new Overload($command))->addParameter(new StringParameter("name")));
 
-        $other = $this->createStub(Command::class);
+        $other = self::createStub(Command::class);
         $lookup = static fn(string $name) : ?Command => match($name){
             "example" => $command,
             "help" => $other,
@@ -128,12 +128,14 @@ final class AvailableCommandsListenerTest extends CommandTestCase{
         self::fail("$name is not in the packet");
     }
 
-    /** @param CommandOverload[] $overloads @return string[][] the names of the parameters */
+    /** @param CommandOverload[] $overloads
+     *
+     * @return list<list<string>> the names of the parameters */
     private function namesOf(array $overloads) : array{
-        return array_map(
-            static fn(CommandOverload $overload) : array => array_map(static fn(CommandParameter $p) : string => $p->paramName, $overload->getParameters()),
+        return array_values(array_map(
+            static fn(CommandOverload $overload) : array => array_values(array_map(static fn(CommandParameter $p) : string => $p->paramName, $overload->getParameters())),
             $overloads
-        );
+        ));
     }
 
     private function exampleCommand() : \kim\present\lib\command\BaseCommand{
@@ -231,7 +233,7 @@ final class AvailableCommandsListenerTest extends CommandTestCase{
         $lookup = static fn(string $name) : ?Command => $name === "example" ? $command : null;
         $description = $command->getDescription();
         self::assertIsString($description);
-        $sender = $this->createStub(CommandSender::class);
+        $sender = self::createStub(CommandSender::class);
 
         $packet = $this->packetWith("example", $description, [$this->placeholder()]);
         $translated = AvailableCommandsListener::rewrite($packet, $lookup, $sender);

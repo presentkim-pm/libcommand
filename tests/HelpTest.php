@@ -8,6 +8,7 @@ use kim\present\lib\command\overload\NamedOverload;
 use kim\present\lib\command\parameter\defaults\IntegerParameter;
 use kim\present\lib\command\translator\ClosureMessageTranslator;
 use pocketmine\command\CommandSender;
+use pocketmine\lang\Translatable;
 
 final class HelpTest extends CommandTestCase{
     private function command() : \kim\present\lib\command\BaseCommand{
@@ -25,9 +26,9 @@ final class HelpTest extends CommandTestCase{
 
     public function testListsTheSubcommandsTheSenderMayUse() : void{
         $messages = [];
-        $sender = $this->createStub(CommandSender::class);
-        $sender->method("sendMessage")->willReturnCallback(static function(mixed $message) use (&$messages) : void{
-            $messages[] = (string) $message;
+        $sender = self::createStub(CommandSender::class);
+        $sender->method("sendMessage")->willReturnCallback(static function(Translatable|string $message) use (&$messages) : void{
+            $messages[] = $message instanceof Translatable ? $message->getText() : $message;
         });
         $sender->method("hasPermission")->willReturnCallback(static fn(mixed $permission) : bool => $permission !== "example.cmd.secret");
 

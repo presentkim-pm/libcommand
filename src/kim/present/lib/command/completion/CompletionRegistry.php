@@ -165,12 +165,13 @@ final class CompletionRegistry{
 
     /** @param \Closure(CompletionBackend) : mixed $call */
     private function dispatch(\Closure $call) : void{
-        if($this->active === null){
+        $active = $this->active;
+        if($active === null){
             return;
         }
-        $call($this->active);
+        $call($active);
         //a backend that failed says so by being unavailable: the next one takes over
-        if(!$this->active->isAvailable()){
+        if(!$active->isAvailable()){
             $this->switchTo($this->findAvailable());
         }
     }

@@ -45,6 +45,7 @@ class ClosureConstraint implements Constraint{
         return ($this->testFunc)($sender, $command, $args);
     }
 
+    /** @param string[] $args */
     public function onFailure(CommandSender $sender, BaseCommand $command, array $args) : void{
         ($this->onFailureFunc)($sender, $command, $args);
     }

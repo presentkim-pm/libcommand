@@ -168,7 +168,11 @@ class Overload{
         ));
     }
 
-    /** Whether there are enough arguments to try this overload */
+    /**
+     * Whether there are enough arguments to try this overload
+     *
+     * @param string[] $args
+     */
     public function valid(CommandSender $sender, array $args) : bool{
         return count($args) >= $this->getRequireLength();
     }

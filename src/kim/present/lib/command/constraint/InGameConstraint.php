@@ -33,6 +33,7 @@ class InGameConstraint implements Constraint{
         return $sender instanceof Player;
     }
 
+    /** @param string[] $args */
     public function onFailure(CommandSender $sender, BaseCommand $command, array $args) : void{
         $command->sendMessage($sender, "commands.generic.onlyPlayer");
     }

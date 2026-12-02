@@ -33,6 +33,7 @@ use pocketmine\network\mcpe\protocol\types\command\CommandSoftEnum;
 use pocketmine\plugin\Plugin;
 use pocketmine\Server;
 use function class_exists;
+use function is_callable;
 use function method_exists;
 
 /**
@@ -82,14 +83,14 @@ final class EasyCommandAutofillBackend implements CompletionBackend{
             foreach($overloads as $overload){
                 foreach($overload->getParameters() as $parameter){
                     if($parameter->enum instanceof CommandSoftEnum && !isset($this->softEnums[$parameter->enum->getName()])){
-                        $plugin->addSoftEnum($parameter->enum, false);
+                        $this->invoke($plugin, "addSoftEnum", $parameter->enum, false);
                         $this->softEnums[$parameter->enum->getName()] = true;
                     }
                 }
             }
 
             $description = $command->getDescription();
-            $plugin->addManualOverride($command->getName(), new CommandData(
+            $this->invoke($plugin, "addManualOverride", $command->getName(), new CommandData(
                 $command->getName(),
                 $description instanceof Translatable ? $description->getText() : $description,
                 0,
@@ -116,9 +117,9 @@ final class EasyCommandAutofillBackend implements CompletionBackend{
         $this->call(function(object $plugin) use ($enum) : void{
             $softEnum = new CommandSoftEnum($enum->getName(), $enum->getValues());
             if(isset($this->softEnums[$enum->getName()])){
-                $plugin->updateSoftEnum($softEnum);
+                $this->invoke($plugin, "updateSoftEnum", $softEnum);
             }else{
-                $plugin->addSoftEnum($softEnum);
+                $this->invoke($plugin, "addSoftEnum", $softEnum);
                 $this->softEnums[$enum->getName()] = true;
             }
         });
@@ -138,6 +139,15 @@ final class EasyCommandAutofillBackend implements CompletionBackend{
                 self::PLUGIN_NAME . " is not usable (" . $e->getMessage() . "), falling back to the next completion backend"
             );
         }
+    }
+
+    /** Calls a method of the plugin by its name, the library has no dependency on its classes */
+    private function invoke(object $plugin, string $method, mixed ...$arguments) : void{
+        $callback = [$plugin, $method];
+        if(!is_callable($callback)){
+            throw new \LogicException("The plugin has no method $method");
+        }
+        $callback(...$arguments);
     }
 
     private function findPlugin() : ?object{

@@ -60,7 +60,7 @@ class PlayerParameter extends EnumParameter{
         return preg_match("/^[a-zA-Z0-9_][a-zA-Z0-9_ ]*$/", $argument) === 1;
     }
 
-    /** @return Player|string|null */
+    /** @return mixed the {@link Player} (or its name if exact is off), null if there is no such player */
     public function parseSilent(CommandSender $sender, string $argument) : mixed{
         return parent::parseSilent($sender, $argument);
     }

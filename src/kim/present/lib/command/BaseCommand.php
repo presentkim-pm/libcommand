@@ -203,7 +203,10 @@ class BaseCommand extends Command implements PluginOwned{
         )) . ">";
     }
 
-    /** @return string|null null if neither the translator nor the library knows the message id */
+    /**
+     * @param array<int, string|int|float> $params
+     *
+     * @return string|null null if neither the translator nor the library knows the message id */
     public function findMessage(string $id, array $params = [], ?CommandSender $sender = null) : ?string{
         return $this->translator?->translate($id, $params, $sender) ?? DefaultMessages::translate($id, $params);
     }

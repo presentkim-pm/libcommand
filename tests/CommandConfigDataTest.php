@@ -29,7 +29,7 @@ final class CommandConfigDataTest extends TestCase{
         self::assertSame(["ex", "예제"], $data->getAliases());
         self::assertSame(["move", "tell"], array_keys($data->getChildren()));
         self::assertSame("Move", $data->getChild("move")?->getName());
-        self::assertSame(["go"], $data->getChild("move")?->getAliases());
+        self::assertSame(["go"], $data->getChild("move")->getAliases());
         self::assertSame("op", $data->getChild("tell")?->getPermission(), "op is the default");
         self::assertNull($data->getChild("nope"));
     }
