@@ -32,6 +32,7 @@ use kim\present\lib\command\traits\NameHolderTrait;
 use pocketmine\command\CommandSender;
 use pocketmine\network\mcpe\protocol\types\command\CommandOverload;
 use function array_shift;
+use function array_slice;
 use function strcasecmp;
 
 /**
@@ -118,6 +119,11 @@ class NamedOverload extends Overload{
         }
         array_shift($args);
         return parent::parse($sender, $args, $silent);
+    }
+
+    public function locateInvalid(CommandSender $sender, array $args) : ?array{
+        $position = parent::locateInvalid($sender, array_slice($args, 1));
+        return $position === null ? null : [$position[0] + 1, $position[1]]; //the name is the first word
     }
 
     public function toNetwork(?CommandSender $sender = null) : CommandOverload{

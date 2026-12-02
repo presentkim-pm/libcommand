@@ -72,11 +72,19 @@ final class BaseCommandTest extends CommandTestCase{
         $sender = $this->sender();
         $command->execute($sender, "give", ["steve", "many"]);
         self::assertSame([], $this->handled);
-        self::assertSame(["'many' is not a valid number", "Usage: /give <target: string> [amount: int]"], $this->messages);
+        self::assertSame([
+            "'many' is not a valid number",
+            "Syntax error: unexpected \"many\" at \"/give steve >>many<<\"",
+            "Usage: /give <target: string> [amount: int]"
+        ], $this->messages);
 
         $sender = $this->sender();
         $command->execute($sender, "give", ["steve", "0"]);
-        self::assertSame(["The number you have entered (0) is too small, it must be at least 1", "Usage: /give <target: string> [amount: int]"], $this->messages);
+        self::assertSame([
+            "The number you have entered (0) is too small, it must be at least 1",
+            "Syntax error: unexpected \"0\" at \"/give steve >>0<<\"",
+            "Usage: /give <target: string> [amount: int]"
+        ], $this->messages);
     }
 
     public function testNamedOverloadsAreSubcommands() : void{

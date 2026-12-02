@@ -33,6 +33,7 @@ final class DefaultMessages{
         "commands.generic.onlyConsole" => "Available in console only",
         "commands.generic.permission" => "You do not have permission to use this command",
         "commands.generic.usage" => "Usage: {%0}",
+        "commands.generic.syntax" => "Syntax error: unexpected \"{%1}\" at \"{%0}>>{%1}<<{%2}\"",
         "commands.generic.parameter.invalid" => "'{%0}' is not a valid argument",
         "commands.generic.num.invalid" => "'{%0}' is not a valid number",
         "commands.generic.num.tooBig" => "The number you have entered ({%0}) is too big, it must be at most {%1}",

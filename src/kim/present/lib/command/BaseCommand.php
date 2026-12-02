@@ -41,6 +41,7 @@ use pocketmine\plugin\Plugin;
 use pocketmine\plugin\PluginOwned;
 use pocketmine\utils\TextFormat;
 use function array_map;
+use function array_slice;
 use function count;
 use function implode;
 use function strtolower;
@@ -130,11 +131,33 @@ class BaseCommand extends Command implements PluginOwned{
             [$overload, $result] = $failed;
             if($result === Overload::ERROR_PARAMETER_INVALID){
                 $overload->parse($sender, $args); //not silent: tells which argument is invalid
+                $this->sendSyntaxMessage($sender, $commandLabel, $args, $overload->locateInvalid($sender, $args));
             }
             $this->sendMessage($sender, "commands.generic.usage", ["/$commandLabel " . $overload->toUsageString($sender)]);
             return;
         }
         $sender->sendMessage($this->getUsageMessage($sender, $commandLabel));
+    }
+
+    /**
+     * Tells where the arguments go wrong, like the vanilla commands do: `/cmd a >>b<< c`.
+     *
+     * @param string[] $args
+     * @param array{int, int}|null $position the index of the first word of the invalid argument and how many words it has,
+     *                                       see {@link Overload::locateInvalid()}
+     */
+    protected function sendSyntaxMessage(CommandSender $sender, string $commandLabel, array $args, ?array $position) : void{
+        if($position === null){
+            return;
+        }
+        [$index, $length] = $position;
+        $before = "/$commandLabel " . implode(" ", array_slice($args, 0, $index));
+        $after = implode(" ", array_slice($args, $index + $length));
+        $this->sendMessage($sender, "commands.generic.syntax", [
+            $index > 0 ? "$before " : $before,
+            implode(" ", array_slice($args, $index, $length)),
+            $after === "" ? "" : " $after"
+        ]);
     }
 
     public function register(CommandMap $commandMap) : bool{

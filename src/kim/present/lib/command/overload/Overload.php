@@ -194,6 +194,30 @@ class Overload{
      * @return array<int|string, mixed>|int
      */
     protected function parseArguments(CommandSender $sender, array $args, bool $silent) : array|int{
+        return $this->walkArguments($sender, $args, $silent, $position);
+    }
+
+    /**
+     * Finds the argument the parsing fails at.
+     *
+     * @param string[] $args
+     *
+     * @return array{int, int}|null [index of the first word of the invalid argument, how many words it has], null if no
+     *                              argument is invalid (the arguments fit, or there are not enough of them)
+     */
+    public function locateInvalid(CommandSender $sender, array $args) : ?array{
+        $this->walkArguments($sender, $args, true, $position);
+        return $position;
+    }
+
+    /**
+     * @param string[] $args
+     * @param array{int, int}|null $position set to the position of the invalid argument, see {@link locateInvalid()}
+     *
+     * @return array<int|string, mixed>|int
+     */
+    private function walkArguments(CommandSender $sender, array $args, bool $silent, ?array &$position) : array|int{
+        $position = null;
         $argsCount = count($args);
         if($argsCount < $this->getRequireLength()){
             return self::ERROR_PARAMETER_INSUFFICIENT;
@@ -218,6 +242,7 @@ class Overload{
             $argument = implode(" ", $words);
             $result = $silent ? $parameter->parseSilent($sender, $argument) : $parameter->parse($sender, $argument);
             if($result === null){
+                $position = [$offset, count($words)];
                 return self::ERROR_PARAMETER_INVALID;
             }
 
