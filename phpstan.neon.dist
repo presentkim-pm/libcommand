@@ -1,0 +1,17 @@
+includes:
+  - vendor/phpstan/phpstan-phpunit/extension.neon
+  - vendor/phpstan/phpstan-phpunit/rules.neon
+  - vendor/phpstan/phpstan-strict-rules/rules.neon
+
+parameters:
+  level: 9
+  paths:
+    - src
+    - tests
+  bootstrapFiles:
+    - vendor/autoload.php
+  treatPhpDocTypesAsCertain: false
+  ignoreErrors:
+    # the traits are for the plugins that use the library
+    -
+      identifier: trait.unused
