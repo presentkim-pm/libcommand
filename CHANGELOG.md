@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.2.0 (2026-12-02)
+
+### ✨ Features
+- Display names of parameters: `Parameter::setDisplayName()` (a literal or a translation key) replaces the internal enum name in the
+  usage, e.g. `<mode: export mode>` instead of `<mode: consoleexporter.mode>`. By default the usage shows the name of the parameter.
+  The enum name the client gets is unchanged and stays unique.
+- The invalid argument is shown like in vanilla: `commands.generic.syntax` (`Syntax error: unexpected "b" at "/cmd a >>b<< c"`),
+  sent between the message of the parameter and the usage. `Overload::locateInvalid()` finds the argument.
+- `BaseCommand::enableHelp()` adds the `help` subcommand that lists the subcommands the sender may use, with their usage and
+  description. The description of a subcommand is `commands.<label>.<subcommand>.description` (`Overload::getDescription()`).
+  New messages: `commands.generic.help.header`, `.entry`, `.entryNoDescription`, `.empty`.
+- Commands without parameters (a command with one `Overload` that has none) are covered by tests: the overload merge and the
+  translated description work for them.
+
+### 🐛 Fixes
+- The usage of a subcommand without parameters has no trailing space.
+
+### 🔧 Maintenance
+- PHPStan level 9 with the strict rules (`composer analyse`), run in CI.
+
+### 📝 Documentation
+- README: display names, commands without parameters, the syntax message, `enableHelp()` and the new message keys (with Korean examples
+  in README_KOR); resources-example has the new keys.
+
 ## 3.1.0 (2026-12-01)
 
 ### ✨ Features
