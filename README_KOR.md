@@ -49,6 +49,85 @@
 
 ---
 
+### 메시지와 명령어 표시
+
+#### 메시지
+
+라이브러리의 메시지(`commands.generic.*`)는 영어로 내장되어 있습니다. 이를 번역하려면 `MessageTranslator`를 구현해 명령어에
+넘깁니다(`$command->setTranslator()`, 또는 `BaseCommandTrait`을 쓰면 플러그인 클래스에 `MessageTranslatorHolder` 구현).
+명령어의 메시지 키는 `commands.<label>.description`, `commands.<label>.<하위 명령>.name`,
+`commands.<label>.<하위 명령>.description`, `commands.<label>.<하위 명령>.parameter.<파라미터>` 입니다.
+
+새 기본 메시지 키와 한국어 번역 예시는 다음과 같습니다.
+
+```ini
+commands.generic.syntax = 문법 오류: "{%0}>>{%1}<<{%2}" 부분을 확인하세요
+commands.generic.help.header = /{%0}의 하위 명령어
+commands.generic.help.entry = /{%0} {%1} - {%2}
+commands.generic.help.entryNoDescription = /{%0} {%1}
+commands.generic.help.empty = 사용할 수 있는 하위 명령어가 없습니다
+```
+
+`commands.generic.syntax`의 `{%0}`은 틀린 인자 앞의 글, `{%1}`은 틀린 인자, `{%2}`는 그 뒤의 글입니다.
+
+#### 파라미터 표시 이름
+
+사용법에서 열거형 파라미터는 `<이름: 열거형 이름>`으로 보이는데, 열거형 이름은 클라이언트에 보내는 고유 id
+(예: `consoleexporter.mode`)입니다. 표시 이름을 정하면 읽기 쉬운 이름이 대신 나옵니다. 정하지 않으면 파라미터 이름만
+보입니다(`<mode>`).
+
+```php
+$parameter = (new EnumParameter("mode"))
+    ->setEnum($modeEnum)                   // 패킷의 열거형 이름은 그대로 고유합니다
+    ->setDisplayName("export-mode");       // /cmd <mode: export-mode>
+```
+
+표시 이름은 번역 키여도 됩니다. 명령어의 번역기가 그 키를 알면 플레이어 언어의 문구가, 모르면 입력한 글이 그대로 나옵니다.
+
+#### 인자 없는 명령어
+
+인자 없는 명령어는 파라미터가 없는 `Overload` 하나를 가진 명령어입니다. 다른 명령어와 똑같이 번역된 설명
+(`commands.<label>.description`)과 오버로드 병합이 동작하며, 서버의 `[args: text]` 자리표시자가 빈 오버로드로 바뀝니다.
+(오버로드가 아예 없는 명령어는 스스로 인자를 해석한다고 보고 자리표시자를 그대로 둡니다.)
+
+```php
+$command = $this->getBaseCommand(); // command.yml 의 "reload"
+$command->addOverload((new Overload($command))->setHandler(function(CommandSender $sender) : bool{
+    $this->reloadConfig();
+    $sender->sendMessage("다시 읽었습니다");
+    return true;
+}));
+$this->getServer()->getCommandMap()->register($this->getName(), $command);
+```
+
+#### 틀린 인자 위치
+
+인자가 틀리면 파라미터의 메시지(예: `'many'은(는) 유효한 숫자가 아닙니다`), 바닐라처럼 틀린 위치, 사용법 순서로 알려 줍니다.
+
+```
+Syntax error: unexpected "many" at "/give steve >>many<< 3"
+```
+
+위치는 `commands.generic.syntax` 입니다. 인자가 모자란 경우에는 사용법만 나옵니다.
+
+#### 자동 `help`
+
+`$command->enableHelp()`는 하위 명령(`NamedOverload`)이 있는 명령어에 `help` 하위 명령을 만듭니다. 보낸 사람이 권한을 가진
+하위 명령만 사용법과 설명과 함께 나열합니다. 다른 하위 명령을 모두 추가한 뒤에 부르세요. 이름, 별칭, 권한은 다른 하위 명령과
+똑같이 정합니다(`command.yml` 의 `children.help`, 권한은 `<label>.cmd.help`). 이미 `help` 라벨의 하위 명령이 있으면 예외가
+납니다.
+
+하위 명령의 설명 키는 `commands.<label>.<하위 명령>.description` 입니다(하위 명령은 설정된 이름이 아니라 `children`의 키입니다).
+
+```ini
+commands.example.move.description = 플레이어를 이동시킵니다
+commands.example.help.description = 하위 명령어를 보여 줍니다
+```
+
+설명이 없는 하위 명령은 ` - ...` 없이 나열됩니다.
+
+---
+
 ### 자동 완성
 
 #### 다른 플러그인과 병합
