@@ -131,8 +131,85 @@ Permissions are registered for you: `example.cmd`, `example.cmd.move` and `examp
 
 The messages of the library (`commands.generic.*`) are built in, in English. To translate them, and the messages of your
 commands (`commands.<label>.description`, `commands.<label>.<subcommand>.name`,
-`commands.<label>.<subcommand>.parameter.<parameter>`, ...), implement `MessageTranslator` and give it to the command
-(`$command->setTranslator()`), or implement `MessageTranslatorHolder` in your plugin class when you use `BaseCommandTrait`.
+`commands.<label>.<subcommand>.description`, `commands.<label>.<subcommand>.parameter.<parameter>`, ...), implement
+`MessageTranslator` and give it to the command (`$command->setTranslator()`), or implement `MessageTranslatorHolder` in your
+plugin class when you use `BaseCommandTrait`.
+
+| Key | Parameters | Default (English) |
+|-----|------------|-------------------|
+| `commands.generic.syntax` | `{%0}` the text before the invalid argument, `{%1}` the invalid argument, `{%2}` the text after it | `Syntax error: unexpected "{%1}" at "{%0}>>{%1}<<{%2}"` |
+| `commands.generic.help.header` | `{%0}` the command | `Subcommands of /{%0}` |
+| `commands.generic.help.entry` | `{%0}` the command, `{%1}` the subcommand and its parameters, `{%2}` the description | `/{%0} {%1} - {%2}` |
+| `commands.generic.help.entryNoDescription` | `{%0}`, `{%1}` as above | `/{%0} {%1}` |
+| `commands.generic.help.empty` | | `There is no subcommand you can use` |
+
+#### Display names of parameters
+
+The usage shows an enum parameter as `<name: enum name>`, and the enum name is the unique id the client gets
+(e.g. `consoleexporter.mode`). Give the parameter a display name to show something readable instead. By default the usage
+shows just the name of the parameter (`<mode>`):
+
+```php
+$parameter = (new EnumParameter("mode"))
+    ->setEnum($modeEnum)                   // the enum keeps its unique name in the packet
+    ->setDisplayName("export-mode");       // /cmd <mode: export-mode>
+```
+
+The display name can be a translation key: when the translator of the command knows the id for the sender, the translation is
+shown (in the language of the player), otherwise the text itself.
+
+#### Commands without parameters
+
+A command without parameters is a command with one `Overload` that has no parameters. It gets everything the other commands
+get: the translated description (`commands.<label>.description`) and the overload merge, which replaces the placeholder
+`[args: text]` of the server with the empty overload. (A command with no overload at all keeps the placeholder, as it parses
+its own arguments.)
+
+```php
+$command = $this->getBaseCommand(); // "reload" in command.yml
+$command->addOverload((new Overload($command))->setHandler(function(CommandSender $sender) : bool{
+    $this->reloadConfig();
+    $sender->sendMessage("Reloaded");
+    return true;
+}));
+$this->getServer()->getCommandMap()->register($this->getName(), $command);
+```
+
+#### Where the arguments go wrong
+
+When an argument is invalid, the sender gets the message of the parameter (e.g. `'many' is not a valid number`), then the
+position, like in the vanilla commands, then the usage:
+
+```
+'many' is not a valid number
+Syntax error: unexpected "many" at "/give steve >>many<< 3"
+Usage: /give <target: string> <amount: int> [extra: int]
+```
+
+The position is `commands.generic.syntax`. It is not sent when arguments are missing (the usage is enough).
+
+#### Automatic `help`
+
+`$command->enableHelp()` adds the `help` subcommand to a command with subcommands (`NamedOverload`s). It lists the subcommands
+the sender has the permission for, with the usage and the description. Call it after the other subcommands are added. Its
+name, aliases and permission are configured like those of any subcommand (`children.help` in `command.yml`; the permission is
+`<label>.cmd.help`). It throws if you have a subcommand labeled `help` already.
+
+The description of a subcommand is `commands.<label>.<subcommand>.description` (the label is the key in `children`, not the
+configured name):
+
+```ini
+commands.example.move.description = Moves a player
+commands.example.help.description = Shows the subcommands
+```
+
+```
+Subcommands of /example
+/example move <target: player> [amount: int] - Moves a player
+/example tell <message: text> - Sends a message
+```
+
+A subcommand without a description is listed without the ` - ...` part.
 
 ---
 
