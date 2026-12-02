@@ -28,6 +28,7 @@ use kim\present\lib\command\completion\CompletionRegistry;
 use kim\present\lib\command\config\CommandConfigData;
 use kim\present\lib\command\config\PermissionDefaults;
 use kim\present\lib\command\constraint\Constraint;
+use kim\present\lib\command\handler\HelpHandler;
 use kim\present\lib\command\overload\NamedOverload;
 use kim\present\lib\command\overload\Overload;
 use kim\present\lib\command\translator\DefaultMessages;
@@ -59,6 +60,8 @@ use function trim;
  * `getName()` / `getLabel()` of PocketMine's {@link Command} are the configured name the command is registered with.
  */
 class BaseCommand extends Command implements PluginOwned{
+    public const HELP_LABEL = "help";
+
     /** @var Constraint[] */
     protected array $constraints = [];
 
@@ -262,6 +265,36 @@ class BaseCommand extends Command implements PluginOwned{
 
     public function addNamedOverload(string $name) : static{
         return $this->addOverload(new NamedOverload($this, $name));
+    }
+
+    /**
+     * Adds the `help` subcommand: it lists the subcommands (the {@link NamedOverload}s) the sender may use, with their
+     * usage and description (`commands.<label>.<subcommand>.description`).
+     *
+     * Call it after the other subcommands are added, so `help` is the last one in the usage. Calling it again does nothing.
+     *
+     * @throws \LogicException if the command has another subcommand with the label "help"
+     */
+    public function enableHelp() : static{
+        foreach($this->overloads as $overload){
+            if($overload instanceof NamedOverload && $overload->getLabel() === self::HELP_LABEL){
+                if($overload->getHandler() instanceof HelpHandler){
+                    return $this;
+                }
+                throw new \LogicException("The command \"{$this->commandLabel}\" has a subcommand labeled \"" . self::HELP_LABEL . "\" already");
+            }
+        }
+        return $this->addOverload((new NamedOverload($this, self::HELP_LABEL))->setHandler(new HelpHandler()));
+    }
+
+    /** Whether {@link enableHelp()} is called */
+    public function isHelpEnabled() : bool{
+        foreach($this->overloads as $overload){
+            if($overload instanceof NamedOverload && $overload->getHandler() instanceof HelpHandler){
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -34,6 +34,7 @@ use pocketmine\network\mcpe\protocol\types\command\CommandOverload;
 use function array_shift;
 use function array_slice;
 use function strcasecmp;
+use function trim;
 
 /**
  * An overload that starts with a word (a subcommand): `/command <name> <parameters...>`.
@@ -82,7 +83,7 @@ class NamedOverload extends Overload{
     }
 
     public function toUsageString(?CommandSender $sender = null) : string{
-        return $this->getTranslatedName($sender) . " " . parent::toUsageString($sender);
+        return trim($this->getTranslatedName($sender) . " " . parent::toUsageString($sender));
     }
 
     public function getTranslatedName(?CommandSender $sender = null) : string{

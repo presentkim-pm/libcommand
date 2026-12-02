@@ -74,6 +74,14 @@ class Overload{
         return $this->getBaseCommand()->getMessage($this->getMessageId($str), $params, $sender);
     }
 
+    /**
+     * The description of the overload for the sender, null if the translator does not know it. For a subcommand it is
+     * `commands.<label>.<subcommand>.description`.
+     */
+    public function getDescription(?CommandSender $sender = null) : ?string{
+        return $this->getBaseCommand()->findMessage($this->getMessageId("description"), [], $sender);
+    }
+
     public function getMessageId(string $str) : string{
         return "commands.{$this->baseCommand->getCommandLabel()}.$str";
     }
