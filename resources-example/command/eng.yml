@@ -30,4 +30,7 @@ example:
     attack:
       name: "Attack"
       aliases: ["punch", "공격"]
-      permission: "op"
+      permission: "op"    help:
+      name: "Help"
+      aliases: ["?"]
+      permission: "true"
