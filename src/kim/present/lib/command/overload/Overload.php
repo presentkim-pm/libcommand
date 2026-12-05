@@ -45,6 +45,8 @@ class Overload{
     public const ERROR_PARAMETER_INVALID = -3;
     public const ERROR_PERMISSION_DENIED = -4;
     public const ERROR_CONSTRAINT_VIOLATION = -5;
+    /** More arguments than the parameters take: the words left over belong to another overload */
+    public const ERROR_PARAMETER_TOO_MANY = -6;
 
     /** @var Constraint[] */
     protected array $constraints = [];
@@ -261,6 +263,10 @@ class Overload{
             $results[$offset] ??= $result;
             $results[$parameter->getLabel()] = $result;
             $offset += $length === PHP_INT_MAX ? $argsCount : $length;
+        }
+        if($offset < $argsCount){
+            $position = [$offset, $argsCount - $offset];
+            return self::ERROR_PARAMETER_TOO_MANY;
         }
         return $results;
     }

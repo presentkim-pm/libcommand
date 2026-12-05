@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.2.1 (2026-12-05)
+
+### 🐛 Fixes
+- Players could not join (the server kicked them on the `AvailableCommandsPacket`): the listener read the single target of
+  the packet at `$targets[0]`, but `DataPacketSendEvent` keeps the keys of the session list. It is found with
+  `AvailableCommandsListener::singleTarget()` now.
+- An overload no longer runs when arguments are left over after its parameters (`Overload::ERROR_PARAMETER_TOO_MANY`).
+  Before, an overload without parameters registered before the subcommands took every `/cmd <subcommand>`. When no overload
+  fits, the failure told is that of an overload that takes arguments, with the leftover words marked like the other syntax errors.
+
 ## 3.2.0 (2026-12-02)
 
 ### ✨ Features

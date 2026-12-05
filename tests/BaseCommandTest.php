@@ -151,6 +151,30 @@ final class BaseCommandTest extends CommandTestCase{
         self::assertSame([], $this->messages, "the failure of the first overload is not told when another one fits");
     }
 
+    public function testExtraArgumentsDoNotFitAShorterOverload() : void{
+        $command = $this->createCommand("extra", ["children" => ["open" => ["name" => "open"]]]);
+        //registered first: it must not take "/extra open" or "/extra other"
+        $command->addOverload((new Overload($command))->setHandler($this->handler("none")));
+        $command->addOverload((new NamedOverload($command, "open"))->setHandler($this->handler("open")));
+        $command->addOverload((new Overload($command))->addParameter(new IntegerParameter("n"))->setHandler($this->handler("int")));
+
+        $sender = $this->sender();
+        $command->execute($sender, "extra", []);
+        $command->execute($sender, "extra", ["open"]);
+        $command->execute($sender, "extra", ["5"]);
+        self::assertSame([
+            ["none", []],
+            ["open", []],
+            ["int", [0 => 5, "n" => 5]],
+        ], $this->handled);
+        self::assertSame([], $this->messages);
+
+        //"5 6" fits none: the failure told is the one of an overload that takes arguments, not of the shorter one
+        $command->execute($sender, "extra", ["5", "6"]);
+        self::assertCount(3, $this->handled);
+        self::assertContains("Usage: /extra <n: int>", $this->messages);
+    }
+
     public function testHandlerReturningFalseShowsTheUsage() : void{
         $command = $this->createCommand("test");
         $command->addOverload((new Overload($command))->addParameter(new StringParameter("s"))->setHandler($this->handler("no", false)));
