@@ -14,6 +14,7 @@ use kim\present\lib\command\parameter\defaults\StringParameter;
 use kim\present\lib\command\translator\ClosureMessageTranslator;
 use pocketmine\command\Command;
 use pocketmine\command\CommandSender;
+use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
 use pocketmine\network\mcpe\protocol\serializer\AvailableCommandsPacketAssembler;
 use pocketmine\network\mcpe\protocol\serializer\AvailableCommandsPacketDisassembler;
@@ -251,5 +252,15 @@ final class AvailableCommandsListenerTest extends CommandTestCase{
         $changed = AvailableCommandsListener::rewrite($this->packetWith("example", "custom", [$this->placeholder()]), $lookup, $sender);
         self::assertNotNull($changed);
         self::assertSame("custom", AvailableCommandsPacketDisassembler::disassemble($changed)->commandData[0]->description);
+    }
+
+    public function testSingleTargetIsFoundWhateverItsKey() : void{
+        $first = self::createStub(NetworkSession::class);
+        $second = self::createStub(NetworkSession::class);
+        //DataPacketSendEvent keeps the keys of the session list, e.g. [7 => $session] for a packet sent to one player
+        self::assertSame($first, AvailableCommandsListener::singleTarget([7 => $first]));
+        self::assertSame($first, AvailableCommandsListener::singleTarget(["a" => $first]));
+        self::assertNull(AvailableCommandsListener::singleTarget([3 => $first, 9 => $second]));
+        self::assertNull(AvailableCommandsListener::singleTarget([]));
     }
 }

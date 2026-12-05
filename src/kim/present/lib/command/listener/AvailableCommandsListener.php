@@ -31,6 +31,7 @@ use pocketmine\command\Command;
 use pocketmine\command\CommandSender;
 use pocketmine\event\Listener;
 use pocketmine\event\server\DataPacketSendEvent;
+use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
 use pocketmine\network\mcpe\protocol\serializer\AvailableCommandsPacketAssembler;
 use pocketmine\network\mcpe\protocol\serializer\AvailableCommandsPacketDisassembler;
@@ -39,6 +40,7 @@ use pocketmine\Server;
 use function array_values;
 use function count;
 use function is_string;
+use function reset;
 
 /**
  * The server tells the clients that every command takes a raw text. This replaces that placeholder, for the
@@ -58,11 +60,26 @@ class AvailableCommandsListener implements Listener{
         CompletionRegistry::getInstance()->activate($plugin);
     }
 
+    /**
+     * The session a packet is personalized for: the only target, or null when there are several (or none).
+     *
+     * The targets keep the keys of the list they were picked from, so the only one is not always at 0.
+     *
+     * @param NetworkSession[] $targets
+     */
+    public static function singleTarget(array $targets) : ?NetworkSession{
+        if(count($targets) !== 1){
+            return null;
+        }
+        $target = reset($targets);
+        return $target === false ? null : $target;
+    }
+
     /** @priority HIGHEST */
     public function onDataPacketSend(DataPacketSendEvent $event) : void{
         $targets = $event->getTargets();
         //the overloads depend on the player (translated names), so only a packet for a single player is personalized
-        $player = count($targets) === 1 ? $targets[0]->getPlayer() : null;
+        $player = self::singleTarget($targets)?->getPlayer();
         $commandMap = Server::getInstance()->getCommandMap();
         $lookup = static fn(string $name) : ?Command => $commandMap->getCommand($name);
 

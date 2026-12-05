@@ -125,14 +125,25 @@ class BaseCommand extends Command implements PluginOwned{
                 case Overload::ERROR_PERMISSION_DENIED:
                     $sender->sendMessage(TextFormat::RED . $this->getMessage("commands.generic.permission", [], $sender));
                     return;
+                case Overload::ERROR_PARAMETER_TOO_MANY:
+                    //of the overloads that took too few words, the one that takes the most is the likeliest to be meant
+                    if($failed === null || (
+                        $failed[1] === Overload::ERROR_PARAMETER_TOO_MANY &&
+                        count($overload->getParameters($sender)) > count($failed[0]->getParameters($sender))
+                    )){
+                        $failed = [$overload, $result];
+                    }
+                    break;
                 default:
-                    $failed ??= [$overload, $result];
+                    if($failed === null || $failed[1] === Overload::ERROR_PARAMETER_TOO_MANY){
+                        $failed = [$overload, $result];
+                    }
             }
         }
 
         if($failed !== null){
             [$overload, $result] = $failed;
-            if($result === Overload::ERROR_PARAMETER_INVALID){
+            if($result === Overload::ERROR_PARAMETER_INVALID || $result === Overload::ERROR_PARAMETER_TOO_MANY){
                 $overload->parse($sender, $args); //not silent: tells which argument is invalid
                 $this->sendSyntaxMessage($sender, $commandLabel, $args, $overload->locateInvalid($sender, $args));
             }
